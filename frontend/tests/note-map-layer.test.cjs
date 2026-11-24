@@ -10,10 +10,15 @@ Module._extensions['.ts'] = (module, filename) => {
   }).outputText, filename);
 };
 
-const loadLayer = new Function('require', 'exports', 'requestAnimationFrame', 'cancelAnimationFrame', ts.transpileModule(
-  readFileSync(require.resolve('../src/components/notes/NoteMapLayer.tsx'), 'utf8'),
-  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } },
-).outputText);
+function loadComponent(path) {
+  return new Function('require', 'exports', 'requestAnimationFrame', 'cancelAnimationFrame', ts.transpileModule(
+    readFileSync(require.resolve(path), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } },
+  ).outputText);
+}
+
+const loadLayer = loadComponent('../src/components/notes/NoteMapLayer.tsx');
+const element = (type, props, key) => ({ type, props, key });
 
 function createMapLayerRenderer() {
   const hooks = [];
@@ -55,7 +60,6 @@ function createMapLayerRenderer() {
       });
     },
   };
-  const element = (type, props) => ({ type, props });
   const mocks = {
     react,
     'react/jsx-runtime': { jsx: element, jsxs: element },
@@ -120,4 +124,33 @@ test('map marker fades can mount and replace a source without reading it before 
   map.frame(500);
   map.frame(700);
   assert.equal(opacity(map.render(moved)), 1);
+});
+
+test('a focused activity uses the map selection highlight at the note position', () => {
+  const loadHomeMap = loadComponent('../src/components/home/HomeMap.tsx');
+  const mocks = {
+    react: { useState: (initial) => [initial()] },
+    'react/jsx-runtime': { jsx: element, jsxs: element },
+    '@maplibre/maplibre-react-native': { Map: 'Map', Marker: 'Marker' },
+    '@/components/notes/NoteMapLayer': { NoteMapLayer: 'NoteMapLayer' },
+    '@/components/notes/NoteSelectionHighlight': { NoteSelectionHighlight: 'NoteSelectionHighlight' },
+    '@/constants/home-map': require('../src/constants/home-map.ts'),
+    '@/styles/home.styles': { styles: {} },
+    '@/styles/map-style': { localizedMapStyle: { layers: [] } },
+  };
+  const exports = {};
+  loadHomeMap((id) => id.endsWith('.png') ? 0 : mocks[id], exports);
+  const point = { id: 'friend-note', center: [127, 37], count: 1, clusters: [] };
+
+  for (const isInside of [false, true]) {
+    const tree = exports.HomeMap({
+      map: { markerHighlight: { key: 3, point, isInside }, selectedMapPoint: null },
+      initialCenter: [126, 36],
+    });
+    const marker = tree.props.children.find((child) => child?.type === 'Marker');
+    assert.deepEqual(marker.props.lngLat, point.center);
+    assert.equal(marker.props.pointerEvents, 'none');
+    assert.equal(marker.props.children.type, 'NoteSelectionHighlight');
+    assert.deepEqual(marker.props.children.props, { point, isInside });
+  }
 });

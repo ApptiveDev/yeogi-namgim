@@ -161,7 +161,7 @@ PostgreSQL·PostGIS DB를 실행한 `backend/`에서 `./gradlew test --tests 'co
 
 ### 3차 세미나 친구 지도 이동 — 이슈 #146
 
-이 변경은 소식 항목에 `noteId`와 쪽지 `latitude/longitude`를 함께 제공한다. 프론트는 좌표를 카메라 이동에 사용하고 친구 지도 조회에서 같은 `noteId`의 단일 마커가 확인되면 강조한다. 모여 있는 쪽지는 기존 묶음으로 표시한다. 작업 내역은 [백엔드 이슈 #146](https://github.com/ApptiveDev/yeogi-namgim/issues/146)과 [프론트 이슈 #165](https://github.com/ApptiveDev/yeogi-namgim/issues/165)에서 확인한다.
+이 변경은 소식 항목에 `noteId`와 쪽지 `latitude/longitude`를 함께 제공한다. 프론트는 좌표를 카메라 이동에 사용한다. 친구 지도 조회에서 같은 `noteId`의 단일 마커가 확인되면 지도에서 마커를 눌렀을 때 사용하는 강조 효과를 적용한다. 강조 색상은 현재 위치에서 반경 150m 이내면 연두색, 그 밖이면 파란색이다. 미리보기나 거리 안내를 보려면 지도에서 마커를 누른다. 모여 있는 쪽지는 기존 묶음으로 표시한다. 작업 내역은 [백엔드 이슈 #146](https://github.com/ApptiveDev/yeogi-namgim/issues/146)과 [프론트 이슈 #165](https://github.com/ApptiveDev/yeogi-namgim/issues/165)에서 확인한다.
 
 - 현재 친구가 작성한 `FRIENDS` 쪽지에 한해 좌표를 반환한다.
 - 친구의 `PUBLIC/PRIVATE`, 비친구 쪽지는 계속 제외한다.

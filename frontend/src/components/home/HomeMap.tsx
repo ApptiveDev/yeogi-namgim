@@ -25,7 +25,7 @@ type Props = {
 export function HomeMap({ map, initialCenter, cameraRef, onComposeCameraIdle }: Props) {
   const {
     mapRef, setIsMapReady, userPoint, userCircle, mapClusters, viewportBounds, reduceMotion,
-    handleRegionWillChange, handleRegionDidChange, updateMapBounds, focusedActivityMarker,
+    handleRegionWillChange, handleRegionDidChange, updateMapBounds, markerHighlight,
   } = map;
   // Start at the resolved location, so an earlier default viewport cannot dismiss the cover.
   const [initialViewState] = useState(() => ({
@@ -125,20 +125,9 @@ export function HomeMap({ map, initialCenter, cameraRef, onComposeCameraIdle }: 
           afterId={userPoint ? 'user-location-marker' : userCircle ? 'user-radius-outline' : BASE_MAP_TOP_LAYER}
           onPointPress={(point, loadClusters) => { void map.handleNotePointPress(point, loadClusters); }}
         />
-        {focusedActivityMarker && (
-          <GeoJSONSource id="friend-activity-focus" data={{
-            type: 'Point', coordinates: [focusedActivityMarker.longitude, focusedActivityMarker.latitude],
-          }}>
-            <Layer id="friend-activity-focus-ring" type="circle" paint={{
-              'circle-radius': 25, 'circle-color': 'transparent',
-              'circle-stroke-color': '#F23527', 'circle-stroke-width': 3,
-              'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport',
-            }} />
-          </GeoJSONSource>
-        )}
-        {map.selectedMapPoint?.isInside && (
-          <Marker id="selected-note-highlight" lngLat={map.selectedMapPoint.point.center} pointerEvents="none">
-            <NoteSelectionHighlight key={map.selectedMapPoint.key} point={map.selectedMapPoint.point} isInside />
+        {markerHighlight && (
+          <Marker id="selected-note-highlight" lngLat={markerHighlight.point.center} pointerEvents="none">
+            <NoteSelectionHighlight key={markerHighlight.key} point={markerHighlight.point} isInside={markerHighlight.isInside} />
           </Marker>
         )}
       </Map>
