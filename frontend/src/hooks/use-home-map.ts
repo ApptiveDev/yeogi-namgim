@@ -18,7 +18,7 @@ import { subscribeNoteReads } from '@/state/note-reads';
 import type { FriendActivityMapTarget } from '@/types/friends';
 import { getDistanceMeters } from '@/utils/distance';
 import { createLocationCircle } from '@/utils/location-circle';
-import { findActivityMarker, toMapPoint } from '@/utils/note-map-clusters';
+import { findActivityMarker } from '@/utils/note-map-clusters';
 
 const SINGLE_NOTE_PAGE_LIMIT = 2;
 
@@ -106,15 +106,15 @@ export function useHomeMap({
   const activeActivity = !isComposeOpen && filter === 'FRIENDS' && activityFocus?.owner === owner ? activityFocus : null;
   const focusedActivityMarker = activeActivity && verifiedMap
     ? findActivityMarker(verifiedMap.clusters, activeActivity.noteId, activeActivity.location) : undefined;
-  const activityHighlight = focusedActivityMarker && activeActivity
+  const activityMarkerFocus = focusedActivityMarker && activeActivity
     && (focusedActivityMarker.noteId === activeActivity.noteId || activeActivity.verifiedMap === verifiedMap) ? {
     key: activeActivity.key,
-    point: toMapPoint(focusedActivityMarker),
+    markerId: focusedActivityMarker.id,
     isInside: userCoordinates !== null && getDistanceMeters(userCoordinates, activeActivity.location) <= NOTE_READ_RADIUS_METERS,
     friendName: activeActivity.friendName,
   } : null;
   const selectedMapPoint = !isComposeOpen && selection?.owner === owner ? selection.value : null;
-  const markerHighlight: NoteMarkerHighlight | null = selectedMapPoint?.isInside ? selectedMapPoint : activityHighlight;
+  const markerHighlight: NoteMarkerHighlight | null = selectedMapPoint?.isInside ? selectedMapPoint : null;
 
   if (isComposeOpen && selection) setSelection(null);
   if (isComposeOpen && nearby) setNearby(null);
@@ -436,7 +436,7 @@ export function useHomeMap({
     },
     mapRef, setIsMapReady, isMapReady, isMapRendered, setIsMapRendered, setMapError, startupError: mapError,
     userPoint, userCircle, mapClusters, viewportBounds: viewport?.bounds ?? null, reduceMotion, handleNotePointPress,
-    focusFriendActivity, markerHighlight,
+    focusFriendActivity, markerHighlight, activityMarkerFocus,
     notesError, notesInitialLoading, retryNotes, clearMapSelection, dismissMapSelection,
     selectedMapPoint,
     nearbyNotes,
