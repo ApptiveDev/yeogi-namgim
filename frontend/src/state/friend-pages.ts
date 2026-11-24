@@ -1,7 +1,7 @@
 import { ApiError } from '../api/client';
 import { getFriendActivities, getFriends, type FriendActivitiesPage, type FriendsPage } from '../api/friends';
 import { runMemberRequest } from '../auth/member-session';
-import type { FriendActivity, FriendProfile } from '../types/friends';
+import type { FriendActivity, FriendActivityMapTarget, FriendProfile } from '../types/friends';
 import { friendErrorMessage } from '../utils/friends';
 import { createMemberCache, getMemberOwner } from './member-cache';
 
@@ -129,19 +129,39 @@ function friendsFromPage({ friends }: FriendsPage) {
 }
 
 function activitiesFromPage({ activities }: FriendActivitiesPage): FriendActivity[] {
-  return activities.map(({ noteId, friendId, nickname, placeName, neighborhood, createdAt }) => ({
-    id: noteId,
-    friend: friendProfile(friendId, nickname),
-    locationLabel: placeName?.trim() || neighborhood?.trim() || '장소 정보 없음',
-    createdAtMs: Date.parse(createdAt),
-  }));
+  return activities.map(({ noteId, friendId, nickname, placeName, neighborhood, createdAt, latitude, longitude }) => {
+    const activity: FriendActivity = {
+      id: noteId,
+      friend: friendProfile(friendId, nickname),
+      locationLabel: placeName?.trim() || neighborhood?.trim() || '장소 정보 없음',
+      createdAtMs: Date.parse(createdAt),
+    };
+    if (typeof latitude === 'number' && Math.abs(latitude) <= 90
+      && typeof longitude === 'number' && Math.abs(longitude) <= 180) {
+      activity.mapCenter = [longitude, latitude];
+    }
+    return activity;
+  });
 }
 
 function sameActivity(a: FriendActivity, b: FriendActivity) {
-  return sameFriend(a.friend, b.friend) && a.locationLabel === b.locationLabel && a.createdAtMs === b.createdAtMs;
+  return sameFriend(a.friend, b.friend) && a.locationLabel === b.locationLabel && a.createdAtMs === b.createdAtMs
+    && a.mapCenter?.[0] === b.mapCenter?.[0] && a.mapCenter?.[1] === b.mapCenter?.[1];
 }
 
 export const getFriendPages = createMemberCache((owner) => ({
   friends: createFriendPageStore(owner, getFriends, friendsFromPage, sameFriend),
   activities: createFriendPageStore(owner, getFriendActivities, activitiesFromPage, sameActivity, { discardUnverifiedOnError: true }),
+  pendingMapTarget: null as FriendActivityMapTarget | null,
 }));
+
+export function queueFriendActivityMapTarget({ id, mapCenter }: FriendActivityMapTarget) {
+  if (getMemberOwner() !== null) getFriendPages().pendingMapTarget = { id, mapCenter };
+}
+
+export function takeFriendActivityMapTarget() {
+  const cache = getFriendPages();
+  const target = cache.pendingMapTarget;
+  cache.pendingMapTarget = null;
+  return target;
+}

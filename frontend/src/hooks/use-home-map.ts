@@ -14,6 +14,7 @@ import { useMotionPreference } from '@/hooks/use-motion-preference';
 import { useNoteMarkers } from '@/hooks/use-note-markers';
 import { subscribeBookmarkChanges } from '@/state/note-bookmarks';
 import { subscribeNoteReads } from '@/state/note-reads';
+import type { FriendActivityMapTarget } from '@/types/friends';
 import { createLocationCircle } from '@/utils/location-circle';
 
 const SINGLE_NOTE_PAGE_LIMIT = 2;
@@ -81,13 +82,16 @@ export function useHomeMap({
   const [mapError, setMapError] = useState<string | null>(null);
   const [viewport, setViewport] = useState<MapViewport | null>(null);
   const [moving, setMoving] = useState(false);
+  const [activityFocus, setActivityFocus] = useState<{ owner: number; noteId: string } | null>(null);
   const [selection, setSelection] = useState<{ owner: number; value: NoteMapSelection } | null>(null);
   const [nearby, setNearby] = useState<(NearbyNoteList & { owner: number }) | null>(null);
   const owner = getMemberSessionKey();
   const nearbyNotes = !isComposeOpen && nearby?.owner === owner ? nearby : null;
   const nearbyKey = nearbyNotes?.key;
-  const { clusters: mapClusters, error: notesError, initialLoading: notesInitialLoading, retry: retryNotes }
+  const { clusters: mapClusters, verifiedClusters, error: notesError, initialLoading: notesInitialLoading, retry: retryNotes }
     = useNoteMarkers(viewport, notesRefreshKey, moving, filter);
+  const focusedActivityMarker = !isComposeOpen && filter === 'FRIENDS' && activityFocus?.owner === owner
+    ? verifiedClusters?.find(({ noteId }) => noteId === activityFocus.noteId) : undefined;
 
   if (isComposeOpen && selection) setSelection(null);
   if (isComposeOpen && nearby) setNearby(null);
@@ -129,6 +133,7 @@ export function useHomeMap({
   const clearMapSelection = useCallback(() => {
     discardMapSelection();
     restoreMapPadding();
+    setActivityFocus(null);
   }, [discardMapSelection, restoreMapPadding]);
 
   const dismissMapSelection = useCallback(() => {
@@ -325,9 +330,11 @@ export function useHomeMap({
   const handleRegionWillChange = (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
     if (!event.nativeEvent.userInteraction && (listAnchor.current || listCameraTransition.current)) return;
     boundsGeneration.current += 1;
-    clearMapSelection();
+    discardMapSelection();
+    restoreMapPadding();
     setMoving(true);
     if (event.nativeEvent.userInteraction) {
+      setActivityFocus(null);
       resumeFollowingAfterCloseRef.current = false;
       setIsFollowingUser(false);
     }
@@ -371,6 +378,17 @@ export function useHomeMap({
     if (status === 'granted') setIsFollowingUser(true);
   };
 
+  const focusFriendActivity = ({ id, mapCenter }: FriendActivityMapTarget) => {
+    clearMapSelection();
+    setFilter('FRIENDS');
+    if (!mapCenter) return;
+    resumeFollowingAfterCloseRef.current = false;
+    setIsFollowingUser(false);
+    setActivityFocus({ owner, noteId: id });
+    cameraRef.current?.easeTo({ center: mapCenter, zoom: DEFAULT_MAP_VIEW.zoom,
+      padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: reduceMotion ? 0 : CAMERA_RETURN_DURATION });
+  };
+
   return {
     filter,
     selectFilter: (next: MapFilter) => {
@@ -380,6 +398,7 @@ export function useHomeMap({
     },
     mapRef, setIsMapReady, isMapReady, isMapRendered, setIsMapRendered, setMapError, startupError: mapError,
     userPoint, userCircle, mapClusters, viewportBounds: viewport?.bounds ?? null, reduceMotion, handleNotePointPress,
+    focusFriendActivity, focusedActivityMarker,
     notesError, notesInitialLoading, retryNotes, clearMapSelection, dismissMapSelection,
     selectedMapPoint: !isComposeOpen && selection?.owner === owner ? selection.value : null,
     nearbyNotes,

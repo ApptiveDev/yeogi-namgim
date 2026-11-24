@@ -9,6 +9,8 @@ type FriendActivityItem = {
   noteId: string;
   friendId: string;
   nickname: string;
+  latitude?: number;
+  longitude?: number;
   placeName: string | null;
   neighborhood: string | null;
   createdAt: string;

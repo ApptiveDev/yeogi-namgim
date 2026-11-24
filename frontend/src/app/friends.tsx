@@ -16,6 +16,7 @@ import { StorageColors as C } from '@/constants/colors';
 import { createFriendsMock } from '@/data/friends.mock';
 import { useDeveloperSettings } from '@/hooks/use-developer-settings';
 import { useFriendActivities, useFriends } from '@/hooks/use-friends';
+import { queueFriendActivityMapTarget } from '@/state/friend-pages';
 import type { FriendActivity, FriendProfile } from '@/types/friends';
 import { formatActivityTime } from '@/utils/friends';
 
@@ -31,6 +32,11 @@ const activityKey = (activity: FriendActivity) => activity.id;
 
 function openCompose() {
   router.dismissTo({ pathname: '/', params: { compose: 'true' } });
+}
+
+function openActivityMap(activity: FriendActivity) {
+  queueFriendActivityMapTarget(activity);
+  router.dismissTo('/');
 }
 
 function useActivityTime(activities: readonly FriendActivity[]) {
@@ -89,7 +95,12 @@ function FriendsContent({ mockDataEnabled, isReady }: { mockDataEnabled: boolean
     : allActivities, [activeFriendId, allActivities]);
   const now = useActivityTime(preparing ? EMPTY_ACTIVITIES : activities);
   const renderActivity = useCallback<ListRenderItem<FriendActivity>>(({ item }) => (
-    <FriendActivityCard activity={item} timeLabel={formatActivityTime(item.createdAtMs, now)} showExamplePreview={showingExamples} />
+    <FriendActivityCard
+      activity={item}
+      timeLabel={formatActivityTime(item.createdAtMs, now)}
+      showExamplePreview={showingExamples}
+      onPress={showingExamples ? undefined : openActivityMap}
+    />
   ), [now, showingExamples]);
   const feedReady = showingExamples || (realActivities.hasLoaded && !realActivities.error);
   const showInvitation = !preparing && friends.length === 0 && allActivities.length === 0

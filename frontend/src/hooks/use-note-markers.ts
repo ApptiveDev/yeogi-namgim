@@ -13,6 +13,11 @@ type Request = MapViewport & { owner: number; filter: MapFilter; refreshKey: num
 type Cache = Request & { clusters: MapClusterMarker[] };
 type Failure = Request & { message: string };
 
+function matchesViewport(request: Request, viewport: MapViewport) {
+  return Math.abs(request.zoom - viewport.zoom) < MAP_CLUSTER_ZOOM_THRESHOLD
+    && containsMapBounds(request.bounds, viewport.bounds);
+}
+
 function sameClusters(previous: MapClusterMarker[], next: MapClusterMarker[]) {
   const fields = ['id', 'clusterId', 'latitude', 'longitude', 'count', 'noteId',
     'minLatitude', 'maxLatitude', 'minLongitude', 'maxLongitude'] as const;
@@ -92,8 +97,7 @@ export function useNoteMarkers(viewport: MapViewport | null, refreshKey = 0, mov
     }
     if (moving) return;
     const reusable = (request: Request) => request.owner === owner && request.filter === filter && request.refreshKey === refreshKey
-      && request.retryKey === retryKey && Math.abs(request.zoom - viewport.zoom) < MAP_CLUSTER_ZOOM_THRESHOLD
-      && containsMapBounds(request.bounds, viewport.bounds);
+      && request.retryKey === retryKey && matchesViewport(request, viewport);
 
     if (cache && reusable(cache)) { requestRef.current = null; return; }
     if (failure && reusable(failure)) return;
@@ -126,11 +130,14 @@ export function useNoteMarkers(viewport: MapViewport | null, refreshKey = 0, mov
 
   const enabled = Boolean(viewport && auth.status === 'authenticated');
   const retained = enabled && cache?.owner === owner && cache.filter === filter ? cache : null;
+  const verifiedClusters = retained && viewport && focused && appActive && !moving
+    && retained.refreshKey === refreshKey && retained.retryKey === retryKey && matchesViewport(retained, viewport)
+    ? retained.clusters : null;
   const error = enabled && failure?.owner === owner && failure.filter === filter && failure.refreshKey === refreshKey && failure.retryKey === retryKey
-    && viewport && Math.abs(failure.zoom - viewport.zoom) < MAP_CLUSTER_ZOOM_THRESHOLD
-    && containsMapBounds(failure.bounds, viewport.bounds) ? failure.message : null;
+    && viewport && matchesViewport(failure, viewport) ? failure.message : null;
   return {
     clusters: retained?.clusters ?? null,
+    verifiedClusters,
     error,
     initialLoading: enabled && focused && appActive && !retained && !error,
     retry: () => setRetryKey((value) => value + 1),

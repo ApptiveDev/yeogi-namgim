@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { FriendAvatar } from '@/components/friends/FriendAvatar';
 import { ComposeIcon } from '@/components/notes/ComposeIcon';
@@ -9,17 +9,26 @@ import { FontFamilies } from '@/constants/fonts';
 import { StorageColors as C } from '@/constants/colors';
 import type { FriendActivity } from '@/types/friends';
 
-export const FriendActivityCard = memo(function FriendActivityCard({ activity, timeLabel, showExamplePreview }: {
+export const FriendActivityCard = memo(function FriendActivityCard({ activity, timeLabel, showExamplePreview, onPress }: {
   activity: FriendActivity;
   timeLabel: string;
   showExamplePreview: boolean;
+  onPress?: (activity: FriendActivity) => void;
 }) {
+  const message = `${activity.friend.displayName}님이 쪽지를 남겼어요`;
   return (
-    <View style={s.card}>
-      <View style={s.header} accessible>
+    <Pressable
+      disabled={!onPress}
+      accessible={Boolean(onPress)}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={onPress ? [message, activity.locationLabel, timeLabel, '지도에서 보기'].filter(Boolean).join(', ') : undefined}
+      onPress={onPress ? () => onPress(activity) : undefined}
+      style={({ pressed }) => [s.card, pressed && s.pressed]}
+    >
+      <View style={s.header} accessible={!onPress}>
         <FriendAvatar friend={activity.friend} size={34} />
         <View style={s.content}>
-          <Text style={s.message}>{activity.friend.displayName}님이 쪽지를 남겼어요</Text>
+          <Text style={s.message}>{message}</Text>
           <View style={s.metadata}>
             <ComposeIcon name="location" size={12} color="#F23527" />
             <Text style={s.location} numberOfLines={1}>{activity.locationLabel}</Text>
@@ -29,6 +38,7 @@ export const FriendActivityCard = memo(function FriendActivityCard({ activity, t
             </> : null}
           </View>
         </View>
+        {onPress && <Text style={s.mapAction}>지도에서 보기</Text>}
       </View>
       {showExamplePreview ? (
         <View style={s.preview}>
@@ -44,7 +54,7 @@ export const FriendActivityCard = memo(function FriendActivityCard({ activity, t
           </View>
         </View>
       ) : null}
-    </View>
+    </Pressable>
   );
 });
 
@@ -68,10 +78,12 @@ export function FriendActivitiesSkeleton() {
 
 const s = StyleSheet.create({
   card: { gap: 12, marginTop: 12, padding: 14, backgroundColor: C.surface, borderRadius: 22, boxShadow: '0px 2px 12px rgba(0, 0, 0, 0.06)' },
+  pressed: { opacity: 0.72 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   content: { flex: 1, minWidth: 0 },
   placeholderContent: { gap: 4 },
   message: { fontFamily: FontFamilies.notoSansKrBold, fontSize: 14, lineHeight: 20, color: C.ink, includeFontPadding: false },
+  mapAction: { fontFamily: FontFamilies.notoSansKrBold, fontSize: 11, color: C.ink, includeFontPadding: false },
   metadata: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   location: { flexShrink: 1, fontFamily: FontFamilies.notoSansKrMedium, fontSize: 11, lineHeight: 14, color: '#8E8E93', includeFontPadding: false },
   time: { flexShrink: 0, fontFamily: FontFamilies.notoSansKrMedium, fontSize: 11, lineHeight: 14, color: '#8E8E93', includeFontPadding: false },
