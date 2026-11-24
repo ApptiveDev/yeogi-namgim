@@ -14,7 +14,7 @@ export type FriendActivity = {
   mapCenter?: [longitude: number, latitude: number];
 };
 
-export type FriendActivityMapTarget = Pick<FriendActivity, 'id' | 'mapCenter'>;
+export type FriendActivityMapTarget = Pick<FriendActivity, 'id' | 'mapCenter'> & { friendName: string };
 
 export type FriendsData = {
   friends: readonly FriendProfile[];

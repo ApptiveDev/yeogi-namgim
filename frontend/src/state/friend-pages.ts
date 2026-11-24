@@ -155,8 +155,8 @@ export const getFriendPages = createMemberCache((owner) => ({
   pendingMapTarget: null as FriendActivityMapTarget | null,
 }));
 
-export function queueFriendActivityMapTarget({ id, mapCenter }: FriendActivityMapTarget) {
-  if (getMemberOwner() !== null) getFriendPages().pendingMapTarget = { id, mapCenter };
+export function queueFriendActivityMapTarget({ id, mapCenter, friend }: FriendActivity) {
+  if (getMemberOwner() !== null) getFriendPages().pendingMapTarget = { id, mapCenter, friendName: friend.displayName };
 }
 
 export function takeFriendActivityMapTarget() {

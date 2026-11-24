@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
-import { NOTE_TAP_DURATION } from '@/constants/home-map';
+import { getNoteHighlightSizes, NOTE_TAP_DURATION } from '@/constants/home-map';
 import type { NoteMapPoint } from './NoteMapLayer';
 
 export function NoteSelectionHighlight({ point, isInside, screenPoint }: {
@@ -13,9 +13,7 @@ export function NoteSelectionHighlight({ point, isInside, screenPoint }: {
 }) {
   const [progress] = useState(() => new Animated.Value(0));
   const reduceMotion = useReducedMotion();
-  const baseSize = point.count >= 10000 ? 64 : point.count >= 100 ? 52 : 44;
-  const selectedSize = baseSize + (isInside ? 12 : 8);
-  const backgroundSize = isInside ? selectedSize * 84 / 56 : baseSize + 32;
+  const { baseSize, selectedSize, backgroundSize } = getNoteHighlightSizes(point.count, isInside);
 
   useEffect(() => {
     const animation = Animated.timing(progress, {

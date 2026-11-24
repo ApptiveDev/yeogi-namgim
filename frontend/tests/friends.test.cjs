@@ -352,12 +352,12 @@ test('returning to the feed quietly revalidates all loaded pages and changes onl
 
 test('a friend activity map target is consumed once and cleared when the account changes', async () => {
   const { queueFriendActivityMapTarget, takeFriendActivityMapTarget } = require('../src/state/friend-pages.ts');
-  const target = { id: 'note-1', mapCenter: [127, 37] };
-  queueFriendActivityMapTarget(target);
-  assert.deepEqual(takeFriendActivityMapTarget(), target);
+  const activity = { id: 'note-1', mapCenter: [127, 37], friend: { displayName: '남김' } };
+  queueFriendActivityMapTarget(activity);
+  assert.deepEqual(takeFriendActivityMapTarget(), { id: 'note-1', mapCenter: [127, 37], friendName: '남김' });
   assert.equal(takeFriendActivityMapTarget(), null);
 
-  queueFriendActivityMapTarget(target);
+  queueFriendActivityMapTarget(activity);
   respond = ({ path }) => path.endsWith('/logout') ? ok({ loggedOut: true }) : ok({ ...tokens, accessToken: 'other' });
   await session.signOut();
   await session.signIn('other@example.test', 'Pass123!');

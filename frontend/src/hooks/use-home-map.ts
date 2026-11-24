@@ -25,6 +25,7 @@ const SINGLE_NOTE_PAGE_LIMIT = 2;
 export type NoteMapSelection = {
   key: number; point: NoteMapPoint; isInside: boolean; distanceMeters: number | null; screenPoint?: [number, number];
 };
+type NoteMarkerHighlight = Pick<NoteMapSelection, 'key' | 'point' | 'isInside'> & { friendName?: string };
 export type NearbyNoteList = {
   key: number; status: 'loading' | 'ready' | 'error';
   pointCount: number;
@@ -36,6 +37,7 @@ type ActivityFocus = {
   key: number;
   owner: number;
   noteId: string;
+  friendName: string;
   location: MapNoteLocation;
   verifiedMap?: NonNullable<ReturnType<typeof useNoteMarkers>['verifiedMap']>;
 };
@@ -109,9 +111,10 @@ export function useHomeMap({
     key: activeActivity.key,
     point: toMapPoint(focusedActivityMarker),
     isInside: userCoordinates !== null && getDistanceMeters(userCoordinates, activeActivity.location) <= NOTE_READ_RADIUS_METERS,
+    friendName: activeActivity.friendName,
   } : null;
   const selectedMapPoint = !isComposeOpen && selection?.owner === owner ? selection.value : null;
-  const markerHighlight = selectedMapPoint?.isInside ? selectedMapPoint : activityHighlight;
+  const markerHighlight: NoteMarkerHighlight | null = selectedMapPoint?.isInside ? selectedMapPoint : activityHighlight;
 
   if (isComposeOpen && selection) setSelection(null);
   if (isComposeOpen && nearby) setNearby(null);
@@ -412,13 +415,13 @@ export function useHomeMap({
     if (status === 'granted') setIsFollowingUser(true);
   };
 
-  const focusFriendActivity = ({ id, mapCenter }: FriendActivityMapTarget) => {
+  const focusFriendActivity = ({ id, mapCenter, friendName }: FriendActivityMapTarget) => {
     clearMapSelection();
     setFilter('FRIENDS');
     if (!mapCenter) return;
     resumeFollowingAfterCloseRef.current = false;
     setIsFollowingUser(false);
-    setActivityFocus({ owner, noteId: id, key: pressGeneration.current,
+    setActivityFocus({ owner, noteId: id, friendName, key: pressGeneration.current,
       location: { longitude: mapCenter[0], latitude: mapCenter[1] } });
     cameraRef.current?.easeTo({ center: mapCenter, zoom: DEFAULT_MAP_VIEW.zoom,
       padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: reduceMotion ? 0 : CAMERA_RETURN_DURATION });

@@ -1,10 +1,10 @@
 import { useState, type RefObject } from 'react';
-import type { NativeSyntheticEvent } from 'react-native';
+import { Text, View, type NativeSyntheticEvent } from 'react-native';
 import { Camera, GeoJSONSource, Images, Layer, Map, Marker, type CameraRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 
 import { NoteMapLayer } from '@/components/notes/NoteMapLayer';
 import { NoteSelectionHighlight } from '@/components/notes/NoteSelectionHighlight';
-import { DEFAULT_MAP_VIEW } from '@/constants/home-map';
+import { DEFAULT_MAP_VIEW, getNoteHighlightSizes } from '@/constants/home-map';
 import type { useHomeMap } from '@/hooks/use-home-map';
 import { styles } from '@/styles/home.styles';
 import { localizedMapStyle } from '@/styles/map-style';
@@ -128,6 +128,14 @@ export function HomeMap({ map, initialCenter, cameraRef, onComposeCameraIdle }: 
         {markerHighlight && (
           <Marker id="selected-note-highlight" lngLat={markerHighlight.point.center} pointerEvents="none">
             <NoteSelectionHighlight key={markerHighlight.key} point={markerHighlight.point} isInside={markerHighlight.isInside} />
+          </Marker>
+        )}
+        {markerHighlight?.friendName && (
+          <Marker id="selected-friend-note-label" lngLat={markerHighlight.point.center} anchor="bottom" pointerEvents="none"
+            offset={[0, -getNoteHighlightSizes(markerHighlight.point.count, markerHighlight.isInside).backgroundSize / 2 - 6]}>
+            <View collapsable={false} style={styles.friendNoteLabel}>
+              <Text style={styles.friendNoteLabelText}>{`${markerHighlight.friendName}의 쪽지`}</Text>
+            </View>
           </Marker>
         )}
       </Map>

@@ -128,23 +128,31 @@ test('map marker fades can mount and replace a source without reading it before 
 
 test('a focused activity uses the map selection highlight at the note position', () => {
   const loadHomeMap = loadComponent('../src/components/home/HomeMap.tsx');
+  const homeStyles = {};
+  const styleMocks = {
+    'react-native': { StyleSheet: { create: (styles) => styles } },
+    '@/constants/fonts': require('../src/constants/fonts.ts'),
+  };
+  loadComponent('../src/styles/home.styles.ts')((id) => styleMocks[id], homeStyles);
   const mocks = {
     react: { useState: (initial) => [initial()] },
     'react/jsx-runtime': { jsx: element, jsxs: element },
+    'react-native': { Text: 'Text', View: 'View' },
     '@maplibre/maplibre-react-native': { Map: 'Map', Marker: 'Marker' },
     '@/components/notes/NoteMapLayer': { NoteMapLayer: 'NoteMapLayer' },
     '@/components/notes/NoteSelectionHighlight': { NoteSelectionHighlight: 'NoteSelectionHighlight' },
     '@/constants/home-map': require('../src/constants/home-map.ts'),
-    '@/styles/home.styles': { styles: {} },
+    '@/styles/home.styles': homeStyles,
     '@/styles/map-style': { localizedMapStyle: { layers: [] } },
   };
   const exports = {};
   loadHomeMap((id) => id.endsWith('.png') ? 0 : mocks[id], exports);
-  const point = { id: 'friend-note', center: [127, 37], count: 1, clusters: [] };
+  const center = [127, 37];
 
-  for (const isInside of [false, true]) {
+  for (const [isInside, count, labelOffset] of [[false, 1, -44], [true, 100, -54]]) {
+    const point = { id: 'friend-note', center, count, clusters: [] };
     const tree = exports.HomeMap({
-      map: { markerHighlight: { key: 3, point, isInside }, selectedMapPoint: null },
+      map: { markerHighlight: { key: 3, point, isInside, friendName: '남김' }, selectedMapPoint: null },
       initialCenter: [126, 36],
     });
     const marker = tree.props.children.find((child) => child?.type === 'Marker');
@@ -152,7 +160,26 @@ test('a focused activity uses the map selection highlight at the note position',
     assert.equal(marker.props.pointerEvents, 'none');
     assert.equal(marker.props.children.type, 'NoteSelectionHighlight');
     assert.deepEqual(marker.props.children.props, { point, isInside });
+
+    const label = tree.props.children.find((child) => child?.props.id === 'selected-friend-note-label');
+    assert.deepEqual(label.props.lngLat, center);
+    assert.equal(label.props.anchor, 'bottom');
+    assert.deepEqual(label.props.offset, [0, labelOffset]);
+    assert.equal(label.props.pointerEvents, 'none');
+    const badge = label.props.children;
+    const text = badge.props.children;
+    assert.equal(text.props.children, '남김의 쪽지');
+    const { borderRadius, backgroundColor, paddingVertical, paddingHorizontal } = badge.props.style;
+    assert.deepEqual([borderRadius, backgroundColor, paddingVertical, paddingHorizontal], [999, '#000000', 6, 10]);
+    const { fontFamily, fontSize, color } = text.props.style;
+    assert.deepEqual([fontFamily, fontSize, color], ['NotoSansKR-Regular', 11, '#FFFFFF']);
   }
+
+  const directlySelected = exports.HomeMap({
+    map: { markerHighlight: { key: 4, point: { center }, isInside: true } },
+    initialCenter: center,
+  });
+  assert.equal(directlySelected.props.children.some((child) => child?.props.id === 'selected-friend-note-label'), false);
 });
 
 test('an overlapping activity resolves to the group at its coordinates only when its own marker is absent', () => {

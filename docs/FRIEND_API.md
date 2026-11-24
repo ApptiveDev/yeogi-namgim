@@ -163,6 +163,8 @@ PostgreSQL·PostGIS DB를 실행한 `backend/`에서 `./gradlew test --tests 'co
 
 이 변경은 소식 항목에 `noteId`와 쪽지 `latitude/longitude`를 함께 제공한다. 프론트는 좌표를 카메라 이동에 사용한다. 친구 지도에서 같은 `noteId`의 마커를 강조한다. 쪽지가 묶여 있으면 해당 좌표를 친구 지도 API로 조회해 같은 `noteId`가 확인된 뒤 묶음 마커를 강조한다. 소식에서 선택한 쪽지가 현재 위치에서 반경 150m 이내면 초록색 점선 원, 그 밖이면 파란색 실선 원으로 강조한다. 미리보기나 거리 안내를 보려면 지도에서 마커를 누른다. 작업 내역은 [백엔드 이슈 #146](https://github.com/ApptiveDev/yeogi-namgim/issues/146)과 [프론트 이슈 #165](https://github.com/ApptiveDev/yeogi-namgim/issues/165)에서 확인한다.
 
+친구 소식에서 이동해 마커를 강조하면 강조 원 위에 `닉네임의 쪽지`를 표시한다. 묶음 마커에서도 선택한 소식의 작성자 닉네임을 사용한다.
+
 - 현재 친구가 작성한 `FRIENDS` 쪽지에 한해 좌표를 반환한다.
 - 친구의 `PUBLIC/PRIVATE`, 비친구 쪽지는 계속 제외한다.
 - 소식 조회만으로 읽음 기록이나 거리 예외를 만들지 않는다.
