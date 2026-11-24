@@ -64,16 +64,8 @@ export type NoteMapPoint = {
   clusters: readonly MapClusterMarker[];
 };
 
-export type NoteMarkerFocus = { key: number; markerId: string };
-
-export type ResolvedNoteMarkerFocus = NoteMarkerFocus & {
-  clusters: readonly MapClusterMarker[];
-  point: NoteMapPoint;
-};
-
 export const CLUSTER_PROPERTIES: GeoJSONSourceProps['clusterProperties'] = {
   noteCount: [['+', ['accumulated'], ['get', 'noteCount']], ['get', 'noteCount']],
-  focusRevision: [['max', ['accumulated'], ['get', 'focusRevision']], ['get', 'focusRevision']],
 };
 
 export const toMapPoint = (cluster: MapClusterMarker): NoteMapPoint => ({
@@ -88,11 +80,11 @@ export function findActivityMarker(clusters: readonly MapClusterMarker[], noteId
       && longitude >= cluster.minLongitude && longitude <= cluster.maxLongitude);
 }
 
-export function createNoteMapData(clusters: readonly MapClusterMarker[], focus?: { markerId: string; revision: number }): FeatureCollection<Point> {
+export function createNoteMapData(clusters: readonly MapClusterMarker[]): FeatureCollection<Point> {
   return { type: 'FeatureCollection', features: clusters.map((cluster) => ({
     type: 'Feature', id: cluster.id,
     geometry: { type: 'Point', coordinates: [cluster.longitude, cluster.latitude] },
-    properties: { id: cluster.id, noteCount: cluster.count, focusRevision: cluster.id === focus?.markerId ? focus.revision : 0 },
+    properties: { id: cluster.id, noteCount: cluster.count },
   })) };
 }
 

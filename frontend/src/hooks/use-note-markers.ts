@@ -11,7 +11,7 @@ import { containsMapBounds, expandMapBounds } from '@/utils/map-bounds';
 
 type Request = MapViewport & { owner: number; filter: MapFilter; refreshKey: number; retryKey: number };
 type Cache = Request & { clusters: MapClusterMarker[] };
-type Failure = Request & { message: string };
+type Failure = Request & { message: string; accessDenied: boolean };
 
 function matchesViewport(request: Request, viewport: MapViewport) {
   return Math.abs(request.zoom - viewport.zoom) < MAP_CLUSTER_ZOOM_THRESHOLD
@@ -121,7 +121,7 @@ export function useNoteMarkers(viewport: MapViewport | null, refreshKey = 0, mov
         requestRef.current = null;
         const forbidden = error instanceof ApiError && (error.status === 401 || error.status === 403);
         setResult((previous) => ({ cache: forbidden ? null : previous.cache,
-          failure: { ...request, message: error instanceof Error ? error.message : '쪽지를 불러오지 못했어요.' } }));
+          failure: { ...request, accessDenied: forbidden, message: error instanceof Error ? error.message : '쪽지를 불러오지 못했어요.' } }));
       });
     };
     if (hasRequestedRef.current) timerRef.current = setTimeout(load, MAP_QUERY_DEBOUNCE_MS);
@@ -133,13 +133,14 @@ export function useNoteMarkers(viewport: MapViewport | null, refreshKey = 0, mov
   const verifiedMap = retained && viewport && focused && appActive && !moving
     && retained.refreshKey === refreshKey && retained.retryKey === retryKey && matchesViewport(retained, viewport)
     ? retained : null;
-  const error = enabled && failure?.owner === owner && failure.filter === filter && failure.refreshKey === refreshKey && failure.retryKey === retryKey
-    && viewport && matchesViewport(failure, viewport) ? failure.message : null;
+  const currentFailure = enabled && failure?.owner === owner && failure.filter === filter && failure.refreshKey === refreshKey && failure.retryKey === retryKey
+    && viewport && matchesViewport(failure, viewport) ? failure : null;
   return {
     clusters: retained?.clusters ?? null,
     verifiedMap,
-    error,
-    initialLoading: enabled && focused && appActive && !retained && !error,
+    error: currentFailure?.message ?? null,
+    accessDenied: currentFailure?.accessDenied ?? false,
+    initialLoading: enabled && focused && appActive && !retained && !currentFailure,
     retry: () => setRetryKey((value) => value + 1),
   };
 }

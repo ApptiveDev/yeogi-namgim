@@ -2,7 +2,7 @@ import * as Location from 'expo-location';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { Alert, AppState, type NativeSyntheticEvent } from 'react-native';
-import type { CameraRef, MapRef, ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
+import type { CameraRef, MapRef, ViewState, ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 
 import { ApiError } from '@/api/client';
 import { confirmFriendActivityNote } from '@/api/map-notes';
@@ -41,6 +41,14 @@ type ActivityFocus = {
   location: MapNoteLocation;
   verifiedMap?: NonNullable<ReturnType<typeof useNoteMarkers>['verifiedMap']>;
 };
+
+type SettledViewport = MapViewport & Pick<ViewState, 'center'>;
+
+function isActivityCameraAtTarget(viewport: SettledViewport | null, location: MapNoteLocation) {
+  if (!viewport || Math.abs(viewport.zoom - DEFAULT_MAP_VIEW.zoom) > 0.02) return false;
+  const [longitude, latitude] = viewport.center;
+  return getDistanceMeters({ longitude, latitude }, location) <= 1;
+}
 
 type NearbyRequest = {
   filter: MapFilter;
@@ -93,7 +101,7 @@ export function useHomeMap({
   const [isMapReady, setIsMapReady] = useState(false);
   const [isMapRendered, setIsMapRendered] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
-  const [viewport, setViewport] = useState<MapViewport | null>(null);
+  const [viewport, setViewport] = useState<SettledViewport | null>(null);
   const [moving, setMoving] = useState(false);
   const [activityFocus, setActivityFocus] = useState<ActivityFocus | null>(null);
   const [selection, setSelection] = useState<{ owner: number; value: NoteMapSelection } | null>(null);
@@ -101,35 +109,43 @@ export function useHomeMap({
   const owner = getMemberSessionKey();
   const nearbyNotes = !isComposeOpen && nearby?.owner === owner ? nearby : null;
   const nearbyKey = nearbyNotes?.key;
-  const { clusters: mapClusters, verifiedMap, error: notesError, initialLoading: notesInitialLoading, retry: retryNotes }
+  const { clusters: mapClusters, verifiedMap, accessDenied, error: notesError, initialLoading: notesInitialLoading, retry: retryNotes }
     = useNoteMarkers(viewport, notesRefreshKey, moving, filter);
-  const activeActivity = !isComposeOpen && filter === 'FRIENDS' && activityFocus?.owner === owner ? activityFocus : null;
+  const activeActivity = !isComposeOpen && filter === 'FRIENDS' && activityFocus?.owner === owner
+    && isActivityCameraAtTarget(viewport, activityFocus.location) ? activityFocus : null;
   const focusedActivityMarker = activeActivity && verifiedMap
     ? findActivityMarker(verifiedMap.clusters, activeActivity.noteId, activeActivity.location) : undefined;
-  const activityMarkerFocus = focusedActivityMarker && activeActivity
-    && (focusedActivityMarker.noteId === activeActivity.noteId || activeActivity.verifiedMap === verifiedMap) ? {
+  const activityUnavailable = accessDenied || (verifiedMap && !focusedActivityMarker);
+  const activityHighlight: NoteMarkerHighlight | null = activeActivity && !activityUnavailable ? {
     key: activeActivity.key,
-    markerId: focusedActivityMarker.id,
+    point: { id: activeActivity.noteId, center: [activeActivity.location.longitude, activeActivity.location.latitude], count: 1, clusters: [] },
     isInside: userCoordinates !== null && getDistanceMeters(userCoordinates, activeActivity.location) <= NOTE_READ_RADIUS_METERS,
     friendName: activeActivity.friendName,
   } : null;
+  const visibleMapClusters = activityFocus && (moving || (activeActivity && !verifiedMap)) ? null : mapClusters;
   const selectedMapPoint = !isComposeOpen && selection?.owner === owner ? selection.value : null;
-  const markerHighlight: NoteMarkerHighlight | null = selectedMapPoint?.isInside ? selectedMapPoint : null;
+  const markerHighlight: NoteMarkerHighlight | null = selectedMapPoint?.isInside ? selectedMapPoint : activityHighlight;
 
   if (isComposeOpen && selection) setSelection(null);
   if (isComposeOpen && nearby) setNearby(null);
+  if (activeActivity && activityUnavailable) setActivityFocus(null);
 
   useEffect(() => {
     if (!activeActivity || !verifiedMap || focusedActivityMarker?.noteId !== null || activeActivity.verifiedMap === verifiedMap) return;
     let current = true;
     const isCurrent = () => current && activeActivity.owner === getMemberSessionKey();
-    void confirmFriendActivityNote(activeActivity.noteId, activeActivity.location, isCurrent)
-      .catch(() => false)
-      .then((confirmed) => {
-        if (confirmed && isCurrent()) {
-          setActivityFocus((focus) => focus === activeActivity ? { ...focus, verifiedMap } : focus);
-        }
-      });
+    void confirmFriendActivityNote(activeActivity.noteId, activeActivity.location, isCurrent).then((visible) => {
+      if (isCurrent()) {
+        setActivityFocus((focus) => {
+          if (focus !== activeActivity) return focus;
+          return visible ? { ...focus, verifiedMap } : null;
+        });
+      }
+    }).catch((error: unknown) => {
+      if (isCurrent() && error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        setActivityFocus((focus) => focus === activeActivity ? null : focus);
+      }
+    });
     return () => { current = false; };
   }, [activeActivity, focusedActivityMarker, verifiedMap]);
 
@@ -365,13 +381,15 @@ export function useHomeMap({
   };
 
   const handleRegionWillChange = (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-    if (!event.nativeEvent.userInteraction && (listAnchor.current || listCameraTransition.current)) return;
+    const { animated, userInteraction } = event.nativeEvent;
+    if (!userInteraction && (listAnchor.current || listCameraTransition.current)) return;
     boundsGeneration.current += 1;
     discardMapSelection();
     restoreMapPadding();
     setMoving(true);
-    if (event.nativeEvent.userInteraction) {
-      setActivityFocus(null);
+    if (userInteraction) {
+      // Some native camera animations also report user interaction while moving to the target.
+      setActivityFocus((focus) => animated && focus && !isActivityCameraAtTarget(viewport, focus.location) ? focus : null);
       resumeFollowingAfterCloseRef.current = false;
       setIsFollowingUser(false);
     }
@@ -382,12 +400,13 @@ export function useHomeMap({
     try {
       const map = mapRef.current;
       if (!map) return;
-      const [value, zoom] = await Promise.all([map.getBounds(), map.getZoom()]);
-      if (generation !== boundsGeneration.current || !Number.isFinite(zoom)) return;
-      const [west, south, east, north] = value;
+      const { bounds, center, zoom } = await map.getViewState();
+      if (generation !== boundsGeneration.current || !Number.isFinite(zoom) || !center.every(Number.isFinite)) return;
+      const [west, south, east, north] = bounds;
       setViewport((previous) => previous && previous.zoom === zoom && previous.bounds.minLatitude === south
         && previous.bounds.maxLatitude === north && previous.bounds.minLongitude === west && previous.bounds.maxLongitude === east
-        ? previous : { bounds: { minLatitude: south, maxLatitude: north, minLongitude: west, maxLongitude: east }, zoom });
+        && previous.center[0] === center[0] && previous.center[1] === center[1]
+        ? previous : { bounds: { minLatitude: south, maxLatitude: north, minLongitude: west, maxLongitude: east }, center, zoom });
       setMoving(false);
     } catch (error) {
       if (generation === boundsGeneration.current) {
@@ -419,11 +438,15 @@ export function useHomeMap({
     clearMapSelection();
     setFilter('FRIENDS');
     if (!mapCenter) return;
+    const location = { longitude: mapCenter[0], latitude: mapCenter[1] };
     resumeFollowingAfterCloseRef.current = false;
     setIsFollowingUser(false);
-    setActivityFocus({ owner, noteId: id, friendName, key: pressGeneration.current,
-      location: { longitude: mapCenter[0], latitude: mapCenter[1] } });
-    cameraRef.current?.easeTo({ center: mapCenter, zoom: DEFAULT_MAP_VIEW.zoom,
+    setActivityFocus({ owner, noteId: id, friendName, key: pressGeneration.current, location });
+    const camera = cameraRef.current;
+    if (!camera || (!moving && isActivityCameraAtTarget(viewport, location))) return;
+    boundsGeneration.current += 1;
+    setMoving(true);
+    camera.easeTo({ center: mapCenter, zoom: DEFAULT_MAP_VIEW.zoom,
       padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: reduceMotion ? 0 : CAMERA_RETURN_DURATION });
   };
 
@@ -435,8 +458,8 @@ export function useHomeMap({
       setFilter(next);
     },
     mapRef, setIsMapReady, isMapReady, isMapRendered, setIsMapRendered, setMapError, startupError: mapError,
-    userPoint, userCircle, mapClusters, viewportBounds: viewport?.bounds ?? null, reduceMotion, handleNotePointPress,
-    focusFriendActivity, markerHighlight, activityMarkerFocus,
+    userPoint, userCircle, mapClusters: visibleMapClusters, viewportBounds: viewport?.bounds ?? null, reduceMotion, handleNotePointPress,
+    focusFriendActivity, markerHighlight,
     notesError, notesInitialLoading, retryNotes, clearMapSelection, dismissMapSelection,
     selectedMapPoint,
     nearbyNotes,

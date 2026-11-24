@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from 'react';
+import { useState, type RefObject } from 'react';
 import { Text, View, type NativeSyntheticEvent } from 'react-native';
 import { Camera, GeoJSONSource, Images, Layer, Map, Marker, type CameraRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 
@@ -8,7 +8,6 @@ import { DEFAULT_MAP_VIEW, getNoteHighlightSizes } from '@/constants/home-map';
 import type { useHomeMap } from '@/hooks/use-home-map';
 import { styles } from '@/styles/home.styles';
 import { localizedMapStyle } from '@/styles/map-style';
-import type { ResolvedNoteMarkerFocus } from '@/utils/note-map-clusters';
 
 const BASE_MAP_TOP_LAYER = localizedMapStyle.layers.at(-1)?.id;
 const USER_LOCATION_IMAGES = {
@@ -26,19 +25,13 @@ type Props = {
 export function HomeMap({ map, initialCenter, cameraRef, onComposeCameraIdle }: Props) {
   const {
     mapRef, setIsMapReady, userPoint, userCircle, mapClusters, viewportBounds, reduceMotion,
-    handleRegionWillChange, handleRegionDidChange, updateMapBounds, markerHighlight: directHighlight, activityMarkerFocus,
+    handleRegionWillChange, handleRegionDidChange, updateMapBounds, markerHighlight,
   } = map;
   // Start at the resolved location, so an earlier default viewport cannot dismiss the cover.
   const [initialViewState] = useState(() => ({
     ...DEFAULT_MAP_VIEW,
     center: initialCenter,
   }));
-  const [resolvedActivityPoint, setResolvedActivityPoint] = useState<ResolvedNoteMarkerFocus | null>(null);
-  const resolveActivityOnFrame = useRef<(() => void) | null>(null);
-  const activityHighlight = activityMarkerFocus && resolvedActivityPoint?.key === activityMarkerFocus.key
-    && resolvedActivityPoint.markerId === activityMarkerFocus.markerId && resolvedActivityPoint.clusters === mapClusters
-    ? { ...activityMarkerFocus, point: resolvedActivityPoint.point } : null;
-  const markerHighlight = directHighlight ?? activityHighlight;
 
   return (
       <Map
@@ -56,7 +49,6 @@ export function HomeMap({ map, initialCenter, cameraRef, onComposeCameraIdle }: 
         onDidFinishRenderingFrameFully={() => {
           if (map.isMapReady) map.setIsMapRendered(true);
         }}
-        onDidFinishRenderingFrame={activityMarkerFocus && !activityHighlight ? () => resolveActivityOnFrame.current?.() : undefined}
         onDidFailLoadingMap={() => map.setMapError('지도를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.')}
         onRegionDidChange={(event) => {
           handleRegionDidChange(event);
@@ -130,9 +122,6 @@ export function HomeMap({ map, initialCenter, cameraRef, onComposeCameraIdle }: 
           viewportBounds={viewportBounds}
           reduceMotion={reduceMotion}
           userPoint={userPoint}
-          focusLookup={activityMarkerFocus ? {
-            target: activityMarkerFocus, mapRef, onFrame: resolveActivityOnFrame, onResolved: setResolvedActivityPoint,
-          } : undefined}
           afterId={userPoint ? 'user-location-marker' : userCircle ? 'user-radius-outline' : BASE_MAP_TOP_LAYER}
           onPointPress={(point, loadClusters) => { void map.handleNotePointPress(point, loadClusters); }}
         />

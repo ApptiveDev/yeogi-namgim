@@ -1,6 +1,6 @@
-import { GeoJSONSource, Layer, type GeoJSONSourceRef, type MapRef } from '@maplibre/maplibre-react-native';
+import { GeoJSONSource, Layer, type GeoJSONSourceRef } from '@maplibre/maplibre-react-native';
 import type { ExpressionSpecification } from '@maplibre/maplibre-gl-style-spec';
-import { memo, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import type { MapBounds, MapClusterMarker } from '@/api/types';
@@ -8,7 +8,7 @@ import { NEARBY_CLUSTER_MIN_ZOOM, NOTE_READ_RADIUS_METERS } from '@/constants/ho
 import { UI_MOTION } from '@/constants/ui-motion';
 import {
   advanceNoteMapFade, CLUSTER_PROPERTIES, createNoteMapData, getNoteMapPoint, getServerClusters, updateNoteMapFade,
-  type NoteMapPoint, type NoteMarkerFocus, type ResolvedNoteMarkerFocus,
+  type NoteMapPoint,
 } from '@/utils/note-map-clusters';
 
 export type { NoteMapPoint } from '@/utils/note-map-clusters';
@@ -19,12 +19,6 @@ type Props = {
   reduceMotion: boolean;
   userPoint?: GeoJSON.Point | null;
   onPointPress?: (point: NoteMapPoint, loadClusters?: () => Promise<readonly MapClusterMarker[]>) => void;
-  focusLookup?: {
-    target: NoteMarkerFocus;
-    mapRef: RefObject<MapRef | null>;
-    onFrame: RefObject<(() => void) | null>;
-    onResolved: (focus: ResolvedNoteMarkerFocus) => void;
-  };
   id?: string;
   afterId?: string;
 };
@@ -32,7 +26,7 @@ type Props = {
 const COUNT: ExpressionSpecification = ['get', 'noteCount'];
 const EMPTY_CLUSTERS: readonly MapClusterMarker[] = [];
 
-export const NoteMapLayer = memo(function NoteMapLayer({ clusters, viewportBounds, reduceMotion, userPoint, onPointPress, focusLookup, id = 'notes', afterId }: Props) {
+export const NoteMapLayer = memo(function NoteMapLayer({ clusters, viewportBounds, reduceMotion, userPoint, onPointPress, id = 'notes', afterId }: Props) {
   const [transition, setTransition] = useState(() => updateNoteMapFade(
     { latest: null, shown: null, opacity: 1, fade: null }, clusters, reduceMotion, viewportBounds,
   ));
@@ -41,16 +35,12 @@ export const NoteMapLayer = memo(function NoteMapLayer({ clusters, viewportBound
     setTransition(updateNoteMapFade(transition, clusters, reduceMotion, viewportBounds));
   }
 
-  const focus = shown === clusters ? focusLookup?.target : undefined;
-  const { key: focusKey, markerId: focusMarkerId } = focus ?? {};
-  const [source, setSource] = useState({ markers: shown, version: 0, focusKey, focusMarkerId, focusRevision: 1 });
-  if (source.markers !== shown || source.focusKey !== focusKey || source.focusMarkerId !== focusMarkerId) {
+  const [source, setSource] = useState({ markers: shown, version: 0 });
+  if (source.markers !== shown) {
     // Swap the native source at zero opacity so cached tiles from the old source cannot reappear.
-    const version = source.markers !== shown && opacity === 0 ? source.version + 1 : source.version;
-    setSource({ markers: shown, version, focusKey, focusMarkerId, focusRevision: source.focusRevision + 1 });
+    setSource({ markers: shown, version: opacity === 0 ? source.version + 1 : source.version });
   }
   const layerId = `${id}-${source.version}`;
-  const circleLayerId = `${layerId}-circles`;
   const sourceRef = useRef<GeoJSONSourceRef>(null);
 
   useLayoutEffect(() => {
@@ -79,57 +69,7 @@ export const NoteMapLayer = memo(function NoteMapLayer({ clusters, viewportBound
     currentData.current = interactive ? byId : null;
     return () => { currentData.current = null; };
   }, [byId, interactive]);
-  const { focusRevision } = source;
-  const data = useMemo(() => JSON.stringify(createNoteMapData(markers,
-    focusMarkerId === undefined ? undefined : { markerId: focusMarkerId, revision: focusRevision },
-  )), [markers, focusMarkerId, focusRevision]);
-
-  const { mapRef, onFrame, onResolved } = focusLookup ?? {};
-  const isVisible = shown !== null && opacity > 0;
-  useLayoutEffect(() => {
-    if (!isVisible || focusKey === undefined || focusMarkerId === undefined || !mapRef || !onFrame || !onResolved) return;
-    let active = true;
-    let reading = false;
-    let frameArrived = false;
-
-    const readRenderedPoint = async () => {
-      if (!active) return;
-      if (reading) {
-        frameArrived = true;
-        return;
-      }
-      reading = true;
-      try {
-        const features = await mapRef.current?.queryRenderedFeatures({
-          layers: [circleLayerId], filter: ['==', ['get', 'focusRevision'], focusRevision],
-        });
-        if (!active) return;
-        const feature = features?.find((item) => item.geometry.type === 'Point' && item.properties?.focusRevision === focusRevision);
-        const point = feature && getNoteMapPoint(feature, byId);
-        if (point) {
-          active = false;
-          onResolved({ key: focusKey, markerId: focusMarkerId, clusters: markers, point });
-        }
-      } catch {
-        // The next map frame can have the new layer after a style or source change.
-      } finally {
-        reading = false;
-        if (frameArrived) {
-          frameArrived = false;
-          void readRenderedPoint();
-        }
-      }
-    };
-
-    const checkFrame = () => { void readRenderedPoint(); };
-    onFrame.current = checkFrame;
-    checkFrame();
-    return () => {
-      active = false;
-      onFrame.current = null;
-    };
-  }, [isVisible, focusKey, focusMarkerId, focusRevision, circleLayerId, mapRef, onFrame, onResolved, byId, markers]);
-
+  const data = useMemo(() => JSON.stringify(createNoteMapData(markers)), [markers]);
   // Evaluate the rendered point so native clusters use their final center, not their members.
   const isNearby: ExpressionSpecification = userPoint
     ? ['<=', ['distance', userPoint], NOTE_READ_RADIUS_METERS] : ['literal', false];
@@ -172,14 +112,14 @@ export const NoteMapLayer = memo(function NoteMapLayer({ clusters, viewportBound
         }
       } : undefined}
     >
-      <Layer id={circleLayerId} type="circle" afterId={afterId} paint={{
+      <Layer id={`${layerId}-circles`} type="circle" afterId={afterId} paint={{
         'circle-radius': ['step', COUNT, 19, 100, 23, 10000, 29],
         'circle-color': fillColor, 'circle-stroke-color': foregroundColor, 'circle-stroke-width': 3,
         'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport',
         'circle-opacity-transition': { duration: 0 }, 'circle-stroke-opacity-transition': { duration: 0 },
         'circle-opacity': opacity, 'circle-stroke-opacity': opacity,
       }} />
-      <Layer id={`${layerId}-symbols`} type="symbol" afterId={circleLayerId} layout={{
+      <Layer id={`${layerId}-symbols`} type="symbol" afterId={`${layerId}-circles`} layout={{
         'text-field': ['to-string', COUNT], 'text-font': ['Noto Sans Bold'], 'text-size': 16,
         'text-anchor': 'center', 'text-allow-overlap': true, 'text-ignore-placement': true,
         'text-pitch-alignment': 'viewport', 'text-rotation-alignment': 'viewport',

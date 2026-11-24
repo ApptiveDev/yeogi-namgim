@@ -82,13 +82,13 @@ function createMapLayerRenderer() {
       frames.clear();
       callbacks.forEach((callback) => callback(now));
     },
-    render(clusters, props = {}) {
+    render(clusters) {
       let rendered;
       do {
         hookIndex = 0;
         renderAgain = false;
         effects = [];
-        rendered = exports.NoteMapLayer({ clusters, viewportBounds: null, reduceMotion: false, ...props });
+        rendered = exports.NoteMapLayer({ clusters, viewportBounds: null, reduceMotion: false });
       } while (renderAgain);
       if (rendered) rendered.props.ref.current = source;
       effects.forEach((run) => run());
@@ -126,47 +126,7 @@ test('map marker fades can mount and replace a source without reading it before 
   assert.equal(opacity(map.render(moved)), 1);
 });
 
-test('either activity in a rendered cluster uses the same combined note count and position', async () => {
-  const map = createMapLayerRenderer();
-  const clusters = [
-    { id: 'first', latitude: 37, longitude: 127, count: 2 },
-    { id: 'second', latitude: 37.0001, longitude: 127, count: 3 },
-  ];
-  let renderedFeatures = [];
-  const queries = [];
-  const mapRef = { current: { async queryRenderedFeatures(options) {
-    queries.push(options);
-    return renderedFeatures;
-  } } };
-  const onFrame = { current: null };
-  const resolved = [];
-  const onResolved = (point) => { resolved.push(point); };
-  const combinedCenter = [127, 37.00006];
-
-  for (const [index, marker] of clusters.entries()) {
-    const target = { key: index + 1, markerId: marker.id };
-    const layer = map.render(clusters, { reduceMotion: true, focusLookup: { target, mapRef, onFrame, onResolved } });
-    await new Promise(setImmediate);
-    // The current frame can still have the previous selection's features.
-    assert.equal(resolved.length, index);
-    const markedFeatures = JSON.parse(layer.data).features;
-    const focusRevision = markedFeatures[index].properties.focusRevision;
-    assert.ok(focusRevision > 0);
-    assert.equal(markedFeatures[1 - index].properties.focusRevision, 0);
-    assert.deepEqual(queries.at(-1), { layers: [layer.children[0].props.id], filter: ['==', ['get', 'focusRevision'], focusRevision] });
-
-    renderedFeatures = [{ geometry: { type: 'Point', coordinates: combinedCenter },
-      properties: { cluster: true, cluster_id: 20, noteCount: 5, focusRevision } }];
-    onFrame.current();
-    await new Promise(setImmediate);
-    assert.deepEqual(resolved[index], { ...target, clusters,
-      point: { id: 'local:20', count: 5, center: combinedCenter, clusters: [] } });
-  }
-  assert.equal(resolved.length, 2);
-  assert.equal(map.source.reads, 0);
-});
-
-test('a focused activity uses the map selection highlight at the note position', () => {
+test('a friend activity stays at its note position above the independently loaded map clusters', () => {
   const loadHomeMap = loadComponent('../src/components/home/HomeMap.tsx');
   const homeStyles = {};
   const styleMocks = {
@@ -174,9 +134,8 @@ test('a focused activity uses the map selection highlight at the note position',
     '@/constants/fonts': require('../src/constants/fonts.ts'),
   };
   loadComponent('../src/styles/home.styles.ts')((id) => styleMocks[id], homeStyles);
-  let resolvedActivityPoint = null;
   const mocks = {
-    react: { useState: (initial) => [typeof initial === 'function' ? initial() : resolvedActivityPoint], useRef: (current) => ({ current }) },
+    react: { useState: (initial) => [initial()] },
     'react/jsx-runtime': { jsx: element, jsxs: element },
     'react-native': { Text: 'Text', View: 'View' },
     '@maplibre/maplibre-react-native': { Map: 'Map', Marker: 'Marker' },
@@ -189,14 +148,13 @@ test('a focused activity uses the map selection highlight at the note position',
   const exports = {};
   loadHomeMap((id) => id.endsWith('.png') ? 0 : mocks[id], exports);
   const center = [127, 37];
-  const mapClusters = [];
+  const mapClusters = [{ id: 'group', latitude: 37, longitude: 127.002, count: 5 }];
 
-  for (const [isInside, count, labelOffset] of [[false, 1, -44], [true, 100, -54]]) {
-    const point = { id: 'friend-note', center, count, clusters: [] };
-    const activityMarkerFocus = { key: 3, markerId: 'server-marker', isInside, friendName: '남김' };
-    resolvedActivityPoint = { key: 3, markerId: 'server-marker', clusters: mapClusters, point };
+  for (const [isInside, labelOffset] of [[false, -44], [true, -48]]) {
+    const point = { id: 'friend-note', center, count: 1, clusters: [] };
+    const markerHighlight = { key: 3, point, isInside, friendName: '남김' };
     const tree = exports.HomeMap({
-      map: { activityMarkerFocus, mapClusters },
+      map: { markerHighlight, mapClusters: null },
       initialCenter: [126, 36],
     });
     const marker = tree.props.children.find((child) => child?.type === 'Marker');
@@ -217,19 +175,121 @@ test('a focused activity uses the map selection highlight at the note position',
     assert.deepEqual([borderRadius, backgroundColor, paddingVertical, paddingHorizontal], [999, '#000000', 6, 10]);
     const { fontFamily, fontSize, color } = text.props.style;
     assert.deepEqual([fontFamily, fontSize, color], ['NotoSansKR-Regular', 11, '#FFFFFF']);
-  }
 
-  const waitingForNewCluster = exports.HomeMap({
-    map: { activityMarkerFocus: { key: 3, markerId: 'server-marker', isInside: true, friendName: '남김' }, mapClusters: [] },
-    initialCenter: center,
-  });
-  assert.equal(waitingForNewCluster.props.children.some((child) => child?.type === 'Marker'), false);
+    const loaded = exports.HomeMap({ map: { markerHighlight, mapClusters }, initialCenter: center });
+    const children = loaded.props.children;
+    const layer = children.find((child) => child?.type === 'NoteMapLayer');
+    const loadedMarker = children.find((child) => child?.type === 'Marker');
+    assert.deepEqual(layer.props.clusters, mapClusters);
+    assert.ok(children.indexOf(layer) < children.indexOf(loadedMarker));
+    assert.deepEqual(loadedMarker, marker);
+  }
 
   const directlySelected = exports.HomeMap({
     map: { markerHighlight: { key: 4, point: { center }, isInside: true } },
     initialCenter: center,
   });
   assert.equal(directlySelected.props.children.some((child) => child?.props.id === 'selected-friend-note-label'), false);
+});
+
+test('a friend activity stays highlighted after arrival while the map clusters load', async () => {
+  const loadHomeMapHook = loadComponent('../src/hooks/use-home-map.ts');
+  const state = [];
+  let hookIndex = 0;
+  const react = {
+    useState(initial) {
+      const slot = state[hookIndex++] ??= { value: initial };
+      return [slot.value, (update) => { slot.value = typeof update === 'function' ? update(slot.value) : update; }];
+    },
+    useRef(initial) { return state[hookIndex++] ??= { current: initial }; },
+    useCallback: (callback) => callback,
+    useMemo: (create) => create(),
+    useEffect() {},
+  };
+  const target = [127.001, 37];
+  const cluster = { id: 'server-target', noteId: 'note-target', latitude: target[1], longitude: target[0], count: 1 };
+  const verifiedMap = { clusters: [cluster] };
+  let currentMap = verifiedMap;
+  let accessDenied = false;
+  let mapError = null;
+  const unused = {};
+  const mocks = {
+    react,
+    'expo-router': { useFocusEffect() {} },
+    'expo-location': unused,
+    'react-native': unused,
+    '@/api/client': unused,
+    '@/api/map-notes': unused,
+    '@/api/notes': unused,
+    '@/auth/member-session': { getMemberSessionKey: () => 1 },
+    '@/constants/home-map': require('../src/constants/home-map.ts'),
+    '@/hooks/use-motion-preference': { useMotionPreference: () => false },
+    '@/hooks/use-note-markers': { useNoteMarkers: (_viewport, _refreshKey, moving) => ({
+      clusters: currentMap?.clusters ?? verifiedMap.clusters, verifiedMap: moving ? null : currentMap, accessDenied, error: mapError,
+    }) },
+    '@/state/note-bookmarks': unused,
+    '@/state/note-reads': unused,
+    '@/utils/distance': require('../src/utils/distance.ts'),
+    '@/utils/location-circle': unused,
+    '@/utils/note-map-clusters': require('../src/utils/note-map-clusters.ts'),
+  };
+  const exports = {};
+  loadHomeMapHook((id) => mocks[id], exports);
+  const cameraMoves = [];
+  const options = { userCoordinates: null, isComposeOpen: false, isFollowingUser: false, setIsFollowingUser() {},
+    cameraRef: { current: { easeTo: (move) => { cameraMoves.push(move); } } },
+    resumeFollowingAfterClose: { current: false }, notesRefreshKey: 0, getNearbySheetHeight: () => 0 };
+  let nativeView = { center: [127, 37], zoom: 16, bounds: [126, 36, 128, 38] };
+  const render = () => {
+    hookIndex = 0;
+    const map = exports.useHomeMap(options);
+    map.mapRef.current = { async getViewState() { return nativeView; } };
+    return map;
+  };
+
+  await render().updateMapBounds();
+  const activity = { id: 'note-target', mapCenter: target, friendName: '남김' };
+  render().focusFriendActivity(activity);
+  assert.equal(render().markerHighlight, null);
+  render().handleRegionWillChange({ nativeEvent: { animated: true, userInteraction: true } });
+  nativeView = { ...nativeView, center: [127.0005, 37] };
+  await render().updateMapBounds();
+  assert.equal(render().markerHighlight, null);
+
+  currentMap = null;
+  nativeView = { ...nativeView, center: target };
+  await render().updateMapBounds();
+  const loading = render();
+  assert.equal(loading.mapClusters, null);
+  assert.equal(loading.markerHighlight?.point.count, 1);
+  assert.deepEqual(loading.markerHighlight?.point.center, target);
+
+  mapError = '지도를 불러오지 못했어요.';
+  assert.deepEqual(render().markerHighlight, loading.markerHighlight);
+  mapError = null;
+  const group = { ...cluster, id: 'server-group', noteId: null, count: 5, longitude: 127.002,
+    minLatitude: 37, maxLatitude: 37, minLongitude: 127.001, maxLongitude: 127.003 };
+  currentMap = { clusters: [group] };
+  const loaded = render();
+  assert.deepEqual(loaded.mapClusters, [group]);
+  assert.deepEqual(loaded.markerHighlight, loading.markerHighlight);
+
+  currentMap = { clusters: [] };
+  assert.equal(render().markerHighlight, null);
+
+  currentMap = verifiedMap;
+  render().focusFriendActivity(activity);
+  assert.equal(cameraMoves.length, 1);
+  assert.equal(render().markerHighlight?.friendName, '남김');
+  render().handleRegionWillChange({ nativeEvent: { animated: false, userInteraction: true } });
+  assert.equal(render().markerHighlight, null);
+
+  await render().updateMapBounds();
+  render().focusFriendActivity(activity);
+  assert.equal(render().markerHighlight?.point.count, 1);
+  currentMap = null;
+  accessDenied = true;
+  assert.equal(render().markerHighlight, null);
 });
 
 test('an overlapping activity resolves to the group at its coordinates only when its own marker is absent', () => {
