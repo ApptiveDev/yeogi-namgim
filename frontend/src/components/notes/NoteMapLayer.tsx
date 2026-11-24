@@ -25,8 +25,6 @@ type Props = {
 
 const COUNT: ExpressionSpecification = ['get', 'noteCount'];
 const EMPTY_CLUSTERS: readonly MapClusterMarker[] = [];
-const SOURCE_RETRY_MS = 50;
-const SOURCE_WAIT_MS = 500;
 
 export const NoteMapLayer = memo(function NoteMapLayer({ clusters, viewportBounds, reduceMotion, userPoint, onPointPress, id = 'notes', afterId }: Props) {
   const [transition, setTransition] = useState(() => updateNoteMapFade(
@@ -50,10 +48,6 @@ export const NoteMapLayer = memo(function NoteMapLayer({ clusters, viewportBound
     const { enter, exit } = UI_MOTION.mapClusters;
     const duration = fade.to === 0 ? exit : enter;
     let start: number | undefined;
-    let frame: number | undefined;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    let waiting = true;
     const step = (now: number) => {
       start ??= now;
       const progress = Math.min((now - start) / duration, 1);
@@ -61,33 +55,9 @@ export const NoteMapLayer = memo(function NoteMapLayer({ clusters, viewportBound
       if (progress < 1) frame = requestAnimationFrame(step);
     };
 
-    if (fade.to === 1 && fade.from === 0) {
-      const checkSource = async () => {
-        const data = await sourceRef.current?.getData().catch(() => null);
-        if (!waiting) return;
-        if (data?.features.length) {
-          clearTimeout(timeout);
-          frame = requestAnimationFrame(step);
-        } else {
-          retry = setTimeout(() => { void checkSource(); }, SOURCE_RETRY_MS);
-        }
-      };
-      // A source with no visible tiles may stay empty. Its new ID makes an immediate reveal safe.
-      timeout = setTimeout(() => {
-        waiting = false;
-        clearTimeout(retry);
-        setTransition((current) => advanceNoteMapFade(current, fade, 1));
-      }, SOURCE_WAIT_MS);
-      void checkSource();
-    } else {
-      frame = requestAnimationFrame(step);
-    }
-    return () => {
-      waiting = false;
-      clearTimeout(retry);
-      clearTimeout(timeout);
-      if (frame !== undefined) cancelAnimationFrame(frame);
-    };
+    // Android can throw before the new GeoJSON source is registered. Apply opacity through the layer props.
+    let frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
   }, [fade, layerId]);
 
   const markers = shown ?? EMPTY_CLUSTERS;
