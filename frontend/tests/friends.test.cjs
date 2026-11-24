@@ -364,6 +364,35 @@ test('a friend activity map target is consumed once and cleared when the account
   assert.equal(takeFriendActivityMapTarget(), null);
 });
 
+test('an overlapping activity is confirmed by its exact note ID in the friends map', async () => {
+  const { confirmFriendActivityNote } = require('../src/api/map-notes.ts');
+  const location = { latitude: 37.123456, longitude: 127.654321 };
+  const note = { ...location, noteId: 'target', isMine: false, accessStatus: 'LOCATION_REQUIRED', distanceMeters: null };
+  const other = { ...note, noteId: 'overlapping-note' };
+
+  respond = ({ query }) => {
+    const page = Number(query.get('page'));
+    return ok({ notes: page === 0 ? [other] : [note], page, size: 500, hasNext: page === 0 });
+  };
+  assert.equal(await confirmFriendActivityNote(note.noteId, location, () => true), true);
+  assert.deepEqual(calls.map(({ query }) => query.get('page')), ['0', '1']);
+  assert.ok(calls.every(({ path, query, headers }) => path === '/api/v1/notes'
+    && query.get('filter') === 'FRIENDS' && headers.Authorization === 'Bearer access'
+    && query.get('minLatitude') === String(location.latitude) && query.get('maxLatitude') === String(location.latitude)
+    && query.get('minLongitude') === String(location.longitude) && query.get('maxLongitude') === String(location.longitude)
+    && !query.has('latitude') && !query.has('longitude')));
+
+  respond = () => ok({ notes: [other], page: 0, size: 500, hasNext: false });
+  assert.equal(await confirmFriendActivityNote(note.noteId, location, () => true), false);
+
+  let current = true;
+  respond = () => {
+    current = false;
+    return ok({ notes: [note], page: 0, size: 500, hasNext: false });
+  };
+  assert.equal(await confirmFriendActivityNote(note.noteId, location, () => current), false);
+});
+
 test('a failed feed revalidation keeps only the confirmed pages and retries the missing page', async () => {
   const { activities: store } = require('../src/state/friend-pages.ts').getFriendPages();
   const revoked = { noteId: 'revoked', friendId: friend.friendId, nickname: friend.nickname,

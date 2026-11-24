@@ -5,6 +5,7 @@ import { Alert, AppState, type NativeSyntheticEvent } from 'react-native';
 import type { CameraRef, MapRef, ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 
 import { ApiError } from '@/api/client';
+import { confirmFriendActivityNote } from '@/api/map-notes';
 import { getNoteMarkers, MAP_NOTES_LIST_PAGE_SIZE, MAP_NOTES_PAGE_SIZE } from '@/api/notes';
 import type { MapBounds, MapClusterMarker, MapFilter, MapNoteLocation, MapNotePreview, MapViewport } from '@/api/types';
 import { getAuthState, getMemberSessionKey, runMemberRequest, subscribeAuth } from '@/auth/member-session';
@@ -17,7 +18,7 @@ import { subscribeNoteReads } from '@/state/note-reads';
 import type { FriendActivityMapTarget } from '@/types/friends';
 import { getDistanceMeters } from '@/utils/distance';
 import { createLocationCircle } from '@/utils/location-circle';
-import { toMapPoint } from '@/utils/note-map-clusters';
+import { findActivityMarker, toMapPoint } from '@/utils/note-map-clusters';
 
 const SINGLE_NOTE_PAGE_LIMIT = 2;
 
@@ -29,6 +30,14 @@ export type NearbyNoteList = {
   pointCount: number;
   notes: MapNotePreview[]; error: string | null;
   hasNext: boolean; loadingMore: boolean;
+};
+
+type ActivityFocus = {
+  key: number;
+  owner: number;
+  noteId: string;
+  location: MapNoteLocation;
+  verifiedMap?: NonNullable<ReturnType<typeof useNoteMarkers>['verifiedMap']>;
 };
 
 type NearbyRequest = {
@@ -84,26 +93,42 @@ export function useHomeMap({
   const [mapError, setMapError] = useState<string | null>(null);
   const [viewport, setViewport] = useState<MapViewport | null>(null);
   const [moving, setMoving] = useState(false);
-  const [activityFocus, setActivityFocus] = useState<{ owner: number; noteId: string; key: number } | null>(null);
+  const [activityFocus, setActivityFocus] = useState<ActivityFocus | null>(null);
   const [selection, setSelection] = useState<{ owner: number; value: NoteMapSelection } | null>(null);
   const [nearby, setNearby] = useState<(NearbyNoteList & { owner: number }) | null>(null);
   const owner = getMemberSessionKey();
   const nearbyNotes = !isComposeOpen && nearby?.owner === owner ? nearby : null;
   const nearbyKey = nearbyNotes?.key;
-  const { clusters: mapClusters, verifiedClusters, error: notesError, initialLoading: notesInitialLoading, retry: retryNotes }
+  const { clusters: mapClusters, verifiedMap, error: notesError, initialLoading: notesInitialLoading, retry: retryNotes }
     = useNoteMarkers(viewport, notesRefreshKey, moving, filter);
-  const focusedActivityMarker = !isComposeOpen && filter === 'FRIENDS' && activityFocus?.owner === owner
-    ? verifiedClusters?.find(({ noteId }) => noteId === activityFocus.noteId) : undefined;
-  const activityHighlight = focusedActivityMarker && activityFocus ? {
-    key: activityFocus.key,
+  const activeActivity = !isComposeOpen && filter === 'FRIENDS' && activityFocus?.owner === owner ? activityFocus : null;
+  const focusedActivityMarker = activeActivity && verifiedMap
+    ? findActivityMarker(verifiedMap.clusters, activeActivity.noteId, activeActivity.location) : undefined;
+  const activityHighlight = focusedActivityMarker && activeActivity
+    && (focusedActivityMarker.noteId === activeActivity.noteId || activeActivity.verifiedMap === verifiedMap) ? {
+    key: activeActivity.key,
     point: toMapPoint(focusedActivityMarker),
-    isInside: userCoordinates !== null && getDistanceMeters(userCoordinates, focusedActivityMarker) <= NOTE_READ_RADIUS_METERS,
+    isInside: userCoordinates !== null && getDistanceMeters(userCoordinates, activeActivity.location) <= NOTE_READ_RADIUS_METERS,
   } : null;
   const selectedMapPoint = !isComposeOpen && selection?.owner === owner ? selection.value : null;
   const markerHighlight = selectedMapPoint?.isInside ? selectedMapPoint : activityHighlight;
 
   if (isComposeOpen && selection) setSelection(null);
   if (isComposeOpen && nearby) setNearby(null);
+
+  useEffect(() => {
+    if (!activeActivity || !verifiedMap || focusedActivityMarker?.noteId !== null || activeActivity.verifiedMap === verifiedMap) return;
+    let current = true;
+    const isCurrent = () => current && activeActivity.owner === getMemberSessionKey();
+    void confirmFriendActivityNote(activeActivity.noteId, activeActivity.location, isCurrent)
+      .catch(() => false)
+      .then((confirmed) => {
+        if (confirmed && isCurrent()) {
+          setActivityFocus((focus) => focus === activeActivity ? { ...focus, verifiedMap } : focus);
+        }
+      });
+    return () => { current = false; };
+  }, [activeActivity, focusedActivityMarker, verifiedMap]);
 
   useEffect(() => {
     pressGeneration.current += 1;
@@ -393,7 +418,8 @@ export function useHomeMap({
     if (!mapCenter) return;
     resumeFollowingAfterCloseRef.current = false;
     setIsFollowingUser(false);
-    setActivityFocus({ owner, noteId: id, key: pressGeneration.current });
+    setActivityFocus({ owner, noteId: id, key: pressGeneration.current,
+      location: { longitude: mapCenter[0], latitude: mapCenter[1] } });
     cameraRef.current?.easeTo({ center: mapCenter, zoom: DEFAULT_MAP_VIEW.zoom,
       padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: reduceMotion ? 0 : CAMERA_RETURN_DURATION });
   };

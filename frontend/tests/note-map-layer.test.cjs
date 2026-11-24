@@ -154,3 +154,40 @@ test('a focused activity uses the map selection highlight at the note position',
     assert.deepEqual(marker.props.children.props, { point, isInside });
   }
 });
+
+test('an overlapping activity resolves to the group at its coordinates only when its own marker is absent', () => {
+  const { findActivityMarker } = require('../src/utils/note-map-clusters.ts');
+  const location = { latitude: 37, longitude: 127 };
+  const group = { id: 'group', noteId: null, count: 2, minLatitude: 37, maxLatitude: 37, minLongitude: 127, maxLongitude: 127 };
+  const note = { ...group, id: 'note', noteId: 'target', count: 1 };
+  const other = { ...note, id: 'other', noteId: 'unrelated' };
+
+  assert.equal(findActivityMarker([group, note], 'target', location), note);
+  assert.equal(findActivityMarker([other, group], 'target', location), group);
+  assert.equal(findActivityMarker([other], 'target', location), undefined);
+  assert.equal(findActivityMarker([group], 'target', { ...location, longitude: 127.001 }), undefined);
+});
+
+test('the locked highlight uses the blue SVG while the readable highlight keeps its dotted glow', () => {
+  const loadHighlight = loadComponent('../src/components/notes/NoteSelectionHighlight.tsx');
+  const mocks = {
+    react: { useState: (initial) => [initial()], useEffect() {} },
+    'react/jsx-runtime': { jsx: element, jsxs: element },
+    'react-native': { Animated: { Value: class { interpolate() {} } }, StyleSheet: { create: (styles) => styles } },
+    'react-native-reanimated': { useReducedMotion: () => false },
+    'expo-image': { Image: 'Image' },
+    '@/constants/home-map': require('../src/constants/home-map.ts'),
+  };
+  const exports = {};
+  loadHighlight((id) => mocks[id] ?? id, exports);
+  const point = { count: 1 };
+  const readable = exports.NoteSelectionHighlight({ point, isInside: true });
+  const locked = exports.NoteSelectionHighlight({ point, isInside: false });
+
+  assert.match(readable.props.children[0].props.children.props.source, /map-note-selected-glow\.png$/);
+  assert.match(readable.props.children[1].props.children.props.source, /map-note-tap-pulse\.png$/);
+  const lockedCircle = locked.props.children[0].props.children.props;
+  assert.match(lockedCircle.source, /map-note-highlight-ring\.svg$/);
+  assert.deepEqual(lockedCircle.style, { width: 76, height: 76 });
+  assert.equal(locked.props.children[1], false);
+});

@@ -15,7 +15,7 @@ export function NoteSelectionHighlight({ point, isInside, screenPoint }: {
   const reduceMotion = useReducedMotion();
   const baseSize = point.count >= 10000 ? 64 : point.count >= 100 ? 52 : 44;
   const selectedSize = baseSize + (isInside ? 12 : 8);
-  const glowSize = selectedSize * (isInside ? 84 / 56 : 70 / 52);
+  const backgroundSize = isInside ? selectedSize * 84 / 56 : baseSize + 32;
 
   useEffect(() => {
     const animation = Animated.timing(progress, {
@@ -27,20 +27,20 @@ export function NoteSelectionHighlight({ point, isInside, screenPoint }: {
   }, [progress, reduceMotion]);
 
   return (
-    <View style={[s.container, { width: glowSize, height: glowSize }, screenPoint && {
-      position: 'absolute', left: screenPoint[0] - glowSize / 2, top: screenPoint[1] - glowSize / 2,
+    <View style={[s.container, { width: backgroundSize, height: backgroundSize }, screenPoint && {
+      position: 'absolute', left: screenPoint[0] - backgroundSize / 2, top: screenPoint[1] - backgroundSize / 2,
     }]} pointerEvents="none" collapsable={false}>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
         <Image
-          source={isInside ? require('../../../assets/images/map-note-selected-glow.png') : require('../../../assets/images/map-note-outside-ring.png')}
-          style={{ width: glowSize, height: glowSize }} contentFit="contain" accessible={false}
+          source={isInside ? require('../../../assets/images/map-note-selected-glow.png') : require('../../../assets/images/map-note-highlight-ring.svg')}
+          style={{ width: backgroundSize, height: backgroundSize }} contentFit="contain" accessible={false}
         />
       </Animated.View>
       {isInside && <Animated.View style={[StyleSheet.absoluteFill, {
         opacity: progress.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 1, 0] }),
-        transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [baseSize / glowSize, 1.2] }) }],
+        transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [baseSize / backgroundSize, 1.2] }) }],
       }]}>
-        <Image source={require('../../../assets/images/map-note-tap-pulse.png')} style={{ width: glowSize, height: glowSize }} contentFit="contain" accessible={false} />
+        <Image source={require('../../../assets/images/map-note-tap-pulse.png')} style={{ width: backgroundSize, height: backgroundSize }} contentFit="contain" accessible={false} />
       </Animated.View>}
       <Animated.View style={[s.circle, isInside ? s.inside : s.outside, {
         width: selectedSize, height: selectedSize,

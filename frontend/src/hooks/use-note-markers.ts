@@ -130,14 +130,14 @@ export function useNoteMarkers(viewport: MapViewport | null, refreshKey = 0, mov
 
   const enabled = Boolean(viewport && auth.status === 'authenticated');
   const retained = enabled && cache?.owner === owner && cache.filter === filter ? cache : null;
-  const verifiedClusters = retained && viewport && focused && appActive && !moving
+  const verifiedMap = retained && viewport && focused && appActive && !moving
     && retained.refreshKey === refreshKey && retained.retryKey === retryKey && matchesViewport(retained, viewport)
-    ? retained.clusters : null;
+    ? retained : null;
   const error = enabled && failure?.owner === owner && failure.filter === filter && failure.refreshKey === refreshKey && failure.retryKey === retryKey
     && viewport && matchesViewport(failure, viewport) ? failure.message : null;
   return {
     clusters: retained?.clusters ?? null,
-    verifiedClusters,
+    verifiedMap,
     error,
     initialLoading: enabled && focused && appActive && !retained && !error,
     retry: () => setRetryKey((value) => value + 1),
