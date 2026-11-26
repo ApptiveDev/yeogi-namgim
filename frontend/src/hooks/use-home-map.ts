@@ -101,7 +101,7 @@ export function useHomeMap({
   const listAnchor = useRef<[number, number] | null>(null);
   const listCameraTransition = useRef(false);
   const reduceMotion = useMotionPreference();
-  const [filter, setFilter] = useState<MapFilter>('ALL');
+  const [filter, setFilter] = useState<MapFilter>('PUBLIC');
   const [isMapReady, setIsMapReady] = useState(false);
   const [isMapRendered, setIsMapRendered] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);

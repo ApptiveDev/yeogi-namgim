@@ -52,8 +52,6 @@ export const styles = StyleSheet.create({
     },
 
     mapFilterButton: {
-        flex: 1,
-        minWidth: 0,
         minHeight: 44,
         paddingVertical: 6,
         justifyContent: 'center',
@@ -64,6 +62,8 @@ export const styles = StyleSheet.create({
         backgroundColor: '#FFFFFF',
         paddingHorizontal: 14,
         paddingVertical: 8,
+        flexDirection: 'row',
+        gap: 5,
         alignItems: 'center',
         justifyContent: 'center',
         boxShadow: [{ offsetX: 0, offsetY: 2, blurRadius: 4, color: 'rgba(0, 0, 0, 0.12)' }],
@@ -97,11 +97,90 @@ export const styles = StyleSheet.create({
         fontWeight: '700',
     },
 
+    mapFilterIcon: {
+        width: 14,
+        height: 14,
+    },
+
+    mapArchiveButton: {
+        position: 'absolute',
+        zIndex: 20,
+        minHeight: 40,
+        paddingHorizontal: 16,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        borderRadius: 999,
+        borderWidth: 1.5,
+        borderColor: '#0E0E0E',
+        backgroundColor: '#D6F65A',
+        boxShadow: [{ offsetX: 0, offsetY: 2, blurRadius: 8, color: 'rgba(0, 0, 0, 0.12)' }],
+    },
+
+    mapArchiveBar: {
+        alignItems: 'center',
+        minHeight: 48,
+        paddingLeft: 14,
+        paddingRight: 6,
+        borderRadius: 999,
+        backgroundColor: '#0E0E0E',
+        boxShadow: [{ offsetX: 0, offsetY: 2, blurRadius: 8, color: 'rgba(0, 0, 0, 0.12)' }],
+    },
+
+    mapArchiveTitle: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        marginRight: 4,
+    },
+
+    mapArchiveLabel: {
+        fontSize: 14,
+        lineHeight: 17,
+        letterSpacing: 0,
+    },
+
+    mapFolderIcon: {
+        width: 16,
+        height: 16,
+    },
+
+    mapArchiveFilter: {
+        minHeight: 34,
+        flexShrink: 1,
+        paddingHorizontal: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        borderRadius: 999,
+        backgroundColor: '#FFFFFF',
+    },
+
+    mapArchiveFilterSelected: {
+        backgroundColor: '#D6F65A',
+    },
+
+    mapArchiveFilterLabel: {
+        flexShrink: 1,
+    },
+
+    mapArchiveFilterIcon: {
+        width: 13,
+        height: 13,
+    },
+
+    mapArchiveClose: {
+        width: 36,
+        height: 36,
+        marginLeft: 'auto',
+        borderRadius: 18,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#FFFFFF',
+    },
+
     locationButton: {
         position: 'absolute',
-        right: 28,
-        bottom: 110,
-
         width: 48,
         height: 48,
         borderRadius: 24,
