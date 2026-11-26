@@ -57,6 +57,16 @@ export const styles = StyleSheet.create({
         justifyContent: 'center',
     },
 
+    mapTagScroll: {
+        flex: 1,
+        marginHorizontal: -4,
+    },
+
+    mapTagRow: {
+        gap: 6,
+        paddingHorizontal: 4,
+    },
+
     mapFilterChip: {
         borderRadius: 999,
         backgroundColor: '#FFFFFF',
@@ -156,7 +166,7 @@ export const styles = StyleSheet.create({
         backgroundColor: '#FFFFFF',
     },
 
-    mapArchiveFilterSelected: {
+    mapChipAccent: {
         backgroundColor: '#D6F65A',
     },
 

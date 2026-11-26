@@ -1,12 +1,15 @@
 import { apiRequest } from './client';
-import type { MapBounds, MapClustersResponse, MapFilter } from './types';
+import type { MapBounds, MapClustersResponse, MapFilter, NoteTag } from './types';
 
-export async function getMapClusters(bounds: MapBounds, token: string, gridSize: number, filter: MapFilter = 'ALL'): Promise<MapClustersResponse> {
+export async function getMapClusters(
+  bounds: MapBounds, token: string, gridSize: number, filter: MapFilter = 'ALL', tags: readonly NoteTag[] = [],
+): Promise<MapClustersResponse> {
   const query = new URLSearchParams({
     minLatitude: String(bounds.minLatitude), minLongitude: String(bounds.minLongitude),
     maxLatitude: String(bounds.maxLatitude), maxLongitude: String(bounds.maxLongitude),
     filter, gridSize: String(gridSize),
   });
+  if (filter === 'PUBLIC' && tags.length) query.set('tags', tags.join(','));
   const data = await apiRequest<MapClustersResponse>(`/api/v1/notes/clusters?${query}`, {
     method: 'GET', headers: { Authorization: `Bearer ${token}` },
   });

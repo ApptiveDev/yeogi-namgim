@@ -7,7 +7,7 @@ import type { CameraRef, MapRef, ViewState, ViewStateChangeEvent } from '@maplib
 import { ApiError } from '@/api/client';
 import { confirmFriendActivityNote } from '@/api/map-notes';
 import { getNoteMarkers, MAP_NOTES_LIST_PAGE_SIZE, MAP_NOTES_MAX_PAGE, MAP_NOTES_PAGE_SIZE } from '@/api/notes';
-import type { MapBounds, MapClusterMarker, MapFilter, MapNoteLocation, MapNotePreview, MapViewport } from '@/api/types';
+import type { MapBounds, MapClusterMarker, MapFilter, MapNoteLocation, MapNotePreview, MapViewport, NoteTag } from '@/api/types';
 import { getAuthState, getMemberSessionKey, runMemberRequest, subscribeAuth } from '@/auth/member-session';
 import type { NoteMapPoint } from '@/components/notes/NoteMapLayer';
 import { CAMERA_RETURN_DURATION, DEFAULT_MAP_VIEW, NEARBY_CAMERA_RETURN_DURATION, NEARBY_CLUSTER_MIN_ZOOM, NOTE_READ_RADIUS_METERS } from '@/constants/home-map';
@@ -22,6 +22,7 @@ import { getPointBounds } from '@/utils/map-bounds';
 import { findActivityMarker } from '@/utils/note-map-clusters';
 
 const SINGLE_NOTE_PAGE_LIMIT = 2;
+const NO_TAGS: readonly NoteTag[] = [];
 
 export type NoteMapSelection = {
   key: number; point: NoteMapPoint; isInside: boolean; distanceMeters: number | null; screenPoint?: [number, number];
@@ -56,6 +57,7 @@ function isActivityCameraAtTarget(viewport: SettledViewport | null, location: Ma
 
 type NearbyRequest = {
   filter: MapFilter;
+  tags: readonly NoteTag[];
   key: number; owner: number; point: NoteMapPoint; bounds: readonly MapBounds[]; location: MapNoteLocation;
   range: number; page: number; hasNext: boolean; busy: boolean; notes: Map<string, MapNotePreview>;
   hasNotes: boolean; allLocked: boolean; locationRequired: boolean; nearestLocked: number | null;
@@ -102,6 +104,8 @@ export function useHomeMap({
   const listCameraTransition = useRef(false);
   const reduceMotion = useMotionPreference();
   const [filter, setFilter] = useState<MapFilter>('PUBLIC');
+  const [selectedTags, setSelectedTags] = useState(NO_TAGS);
+  const tags = filter === 'PUBLIC' ? selectedTags : NO_TAGS;
   const [isMapReady, setIsMapReady] = useState(false);
   const [isMapRendered, setIsMapRendered] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
@@ -114,7 +118,7 @@ export function useHomeMap({
   const nearbyNotes = !isComposeOpen && nearby?.owner === owner ? nearby : null;
   const nearbyKey = nearbyNotes?.key;
   const { clusters: mapClusters, verifiedMap, accessDenied, error: notesError, initialLoading: notesInitialLoading, retry: retryNotes }
-    = useNoteMarkers(viewport, notesRefreshKey, moving, filter);
+    = useNoteMarkers(viewport, notesRefreshKey, moving, filter, tags);
   const activeActivity = !isComposeOpen && !moving && filter === 'FRIENDS' && activityFocus?.owner === owner
     && isActivityCameraAtTarget(viewport, activityFocus.location) ? activityFocus : null;
   const focusedActivityMarker = activeActivity && verifiedMap
@@ -309,7 +313,9 @@ export function useHomeMap({
     try {
       while (request.hasNext && request.notes.size < request.targetCount) {
         if (!active()) return;
-        const page = await runMemberRequest((token) => getNoteMarkers(request.bounds[request.range], token, request.page, request.location, request.filter));
+        const page = await runMemberRequest((token) => getNoteMarkers(
+          request.bounds[request.range], token, request.page, request.location, request.filter, request.tags,
+        ));
         if (!active()) return;
         for (const marker of page.notes) {
           if (isSinglePoint && marker.noteId !== singleNoteId) continue;
@@ -386,7 +392,7 @@ export function useHomeMap({
       const clusters = loadClusters ? await loadClusters() : point.clusters;
       if (generation !== pressGeneration.current || owner !== getMemberSessionKey()) return;
       if (!point.activityNoteId && !clusters.length) throw new Error('선택한 쪽지 묶음을 확인하지 못했어요. 다시 눌러 주세요.');
-      const request: NearbyRequest = { key: generation, owner, filter, point: { ...point, clusters },
+      const request: NearbyRequest = { key: generation, owner, filter, tags, point: { ...point, clusters },
         bounds: point.activityNoteId ? [getPointBounds({ longitude: point.center[0], latitude: point.center[1] })]
           : clusters.map(({ minLatitude, maxLatitude, minLongitude, maxLongitude }) =>
           ({ minLatitude, maxLatitude, minLongitude, maxLongitude })),
@@ -475,10 +481,19 @@ export function useHomeMap({
 
   return {
     filter,
+    tags,
     selectFilter: (next: MapFilter) => {
       if (next === filter) return;
       clearMapSelection();
       setFilter(next);
+    },
+    toggleTag: (tag: NoteTag) => {
+      clearMapSelection();
+      setSelectedTags((current) => current.includes(tag) ? current.filter((value) => value !== tag) : [...current, tag]);
+    },
+    clearTags: () => {
+      clearMapSelection();
+      setSelectedTags(NO_TAGS);
     },
     mapRef, setIsMapReady, isMapReady, isMapRendered, setIsMapRendered, setMapError, startupError: mapError,
     userPoint, userCircle, mapClusters: visibleMapClusters, viewportBounds: viewport?.bounds ?? null, reduceMotion, handleNotePointPress,

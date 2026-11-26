@@ -18,6 +18,7 @@ test('tag chips map Korean labels to one selected API code and lock during submi
     'react-native': { Pressable: 'button', ScrollView: 'div', View: 'div', Text: 'span', StyleSheet: { create: (s) => s } },
     '@/constants/colors': load('../src/constants/colors.ts'),
     '@/constants/fonts': load('../src/constants/fonts.ts'),
+    '@/constants/note-tags': load('../src/constants/note-tags.ts'),
   });
   let value = null;
   const options = (disabled = false) => NoteTagPicker({

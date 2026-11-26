@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, Text, View } from 'react-native';
+import { Animated, Easing, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
-import type { MapFilter } from '@/api/types';
+import type { MapFilter, NoteTag } from '@/api/types';
 import { COMPOSE_DIM_DURATION, COMPOSE_DIM_OPACITY } from '@/components/notes/compose-transitions';
 import { NEARBY_SHEET_DIM_OPACITY } from '@/constants/home-map';
+import { MAP_NOTE_TAGS } from '@/constants/note-tags';
 import { useMotionPreference } from '@/hooks/use-motion-preference';
 import { styles } from '@/styles/home.styles';
 
@@ -26,13 +27,16 @@ type Props = {
   showArchiveButton: boolean;
   selected: MapFilter;
   onSelect: (filter: MapFilter) => void;
+  tags: readonly NoteTag[];
+  onToggleTag: (tag: NoteTag) => void;
+  onClearTags: () => void;
   fontsLoaded: boolean;
   fontError: Error | null;
   insets: { top: number; left: number; right: number; bottom: number };
 };
 
 export function MapSelector({
-  isComposeOpen, dimNearby, showArchiveButton, selected, onSelect, fontsLoaded, fontError, insets,
+  isComposeOpen, dimNearby, showArchiveButton, selected, onSelect, tags, onToggleTag, onClearTags, fontsLoaded, fontError, insets,
 }: Props) {
   const [selectorShadeOpacity] = useState(() => new Animated.Value(0));
   const reduceMotion = useMotionPreference();
@@ -73,7 +77,7 @@ export function MapSelector({
             disabled={disabled}
             hitSlop={{ top: 5, bottom: 5 }}
             onPress={() => onSelect(value)}
-            style={[styles.mapArchiveFilter, selected === value && styles.mapArchiveFilterSelected]}
+            style={[styles.mapArchiveFilter, selected === value && styles.mapChipAccent]}
           >
             <Image source={icon} style={styles.mapArchiveFilterIcon} accessible={false} />
             <Text style={[labelStyle, styles.mapArchiveFilterLabel]}>{label}</Text>
@@ -96,7 +100,9 @@ export function MapSelector({
 
   return (
     <>
-      <View style={[styles.mapSelectorContainer, { top: insets.top + 19, left: insets.left + 24 }]}>
+      <View pointerEvents="box-none" style={[styles.mapSelectorContainer, {
+        top: insets.top + 19, left: insets.left + 24, right: insets.right + 24,
+      }]}>
         {BROWSE_FILTERS.map(({ value, label, icon }) => (
           <Pressable
             key={value}
@@ -113,6 +119,32 @@ export function MapSelector({
             </View>
           </Pressable>
         ))}
+        {selected === 'PUBLIC' && !isComposeOpen && (
+          <ScrollView horizontal scrollEnabled={!disabled} showsHorizontalScrollIndicator={false} style={styles.mapTagScroll}
+            contentContainerStyle={styles.mapTagRow}>
+            {tags.length > 0 && (
+              <Pressable accessibilityRole="button" accessibilityLabel="선택한 태그 모두 해제"
+                disabled={disabled} onPress={onClearTags} style={styles.mapFilterButton}>
+                <View style={styles.mapFilterChip}>
+                  <Text style={labelStyle}>✕ 해제</Text>
+                  {shade}
+                </View>
+              </Pressable>
+            )}
+            {MAP_NOTE_TAGS.map(({ value, label }) => {
+              const isSelected = tags.includes(value);
+              return (
+                <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: isSelected, disabled }}
+                  disabled={disabled} onPress={() => onToggleTag(value)} style={styles.mapFilterButton}>
+                  <View style={[styles.mapFilterChip, isSelected && styles.mapChipAccent]}>
+                    <Text style={labelStyle}>{label}</Text>
+                    {shade}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
       </View>
       {showArchiveButton && (
         <Pressable
