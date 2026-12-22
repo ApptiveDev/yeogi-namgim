@@ -43,7 +43,9 @@ function HomeContent({ onRetry }: { onRetry: () => void }) {
   const cameraRef = useRef<CameraRef>(null);
   const resumeFollowingAfterClose = useRef(false);
   const getNearbySheetHeight = (pointCount: number) =>
-    Math.max(1, Math.min(pointCount === 1 ? 424 + SINGLE_NOTE_SHEET_TOP_SPACE : height * 506 / 852, height - insets.top - 140));
+    Math.max(1, Math.min(pointCount === 1
+      ? 424 + SINGLE_NOTE_SHEET_TOP_SPACE + (Platform.OS === 'android' ? insets.bottom : 0)
+      : height * 506 / 852, height - insets.top - 140));
   const [fontsLoaded, fontError] = useFonts({
     NanumPen: require('../../assets/fonts/NanumPenScript-Regular.ttf'),
     'Pretendard-Bold': require('../../assets/fonts/Pretendard-Bold.ttf'),
