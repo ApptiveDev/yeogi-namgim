@@ -3,6 +3,8 @@ import { Animated, Easing, Platform, Pressable, Text, View } from 'react-native'
 
 import type { MapFilter } from '@/api/types';
 import { COMPOSE_DIM_DURATION, COMPOSE_DIM_OPACITY } from '@/components/notes/compose-transitions';
+import { NEARBY_SHEET_DIM_OPACITY } from '@/constants/home-map';
+import { useMotionPreference } from '@/hooks/use-motion-preference';
 import { styles } from '@/styles/home.styles';
 
 const MAP_FILTERS: readonly { value: MapFilter; label: string }[] = [
@@ -14,6 +16,7 @@ const MAP_FILTERS: readonly { value: MapFilter; label: string }[] = [
 
 type Props = {
   isComposeOpen: boolean;
+  dimNearby: boolean;
   selected: MapFilter;
   onSelect: (filter: MapFilter) => void;
   fontsLoaded: boolean;
@@ -22,20 +25,22 @@ type Props = {
 };
 
 export function MapSelector({
-  isComposeOpen, selected, onSelect, fontsLoaded, fontError, insets,
+  isComposeOpen, dimNearby, selected, onSelect, fontsLoaded, fontError, insets,
 }: Props) {
   const [selectorShadeOpacity] = useState(() => new Animated.Value(0));
+  const reduceMotion = useMotionPreference();
+  const disabled = isComposeOpen || dimNearby;
 
   useEffect(() => {
     const animation = Animated.timing(selectorShadeOpacity, {
-      toValue: isComposeOpen ? COMPOSE_DIM_OPACITY : 0,
-      duration: COMPOSE_DIM_DURATION,
+      toValue: isComposeOpen ? COMPOSE_DIM_OPACITY : dimNearby ? NEARBY_SHEET_DIM_OPACITY : 0,
+      duration: reduceMotion ? 0 : COMPOSE_DIM_DURATION,
       easing: Easing.inOut(Easing.cubic),
       useNativeDriver: Platform.OS !== 'web',
     });
     animation.start();
     return () => animation.stop();
-  }, [isComposeOpen, selectorShadeOpacity]);
+  }, [dimNearby, isComposeOpen, reduceMotion, selectorShadeOpacity]);
 
   if (!fontsLoaded && !fontError) return null;
 
@@ -47,8 +52,8 @@ export function MapSelector({
         <Pressable
           key={value}
           accessibilityRole="button"
-          accessibilityState={{ selected: selected === value, disabled: isComposeOpen }}
-          disabled={isComposeOpen}
+          accessibilityState={{ selected: selected === value, disabled }}
+          disabled={disabled}
           onPress={() => onSelect(value)}
           style={styles.mapFilterButton}
         >

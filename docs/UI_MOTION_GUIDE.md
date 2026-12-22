@@ -28,7 +28,7 @@
 | --- | --- |
 | [공통 토스트](../frontend/src/components/ui/toast.tsx) | 기존 `showToast` 호출 경로와 화면별 표시 위치를 재사용한다. 현재 메시지는 3초간 유지되며 이 값은 전환 시간이 아니다. 페이드 아웃 중 새 메시지가 오면 새 메시지가 이전 종료 처리로 사라지지 않게 한다. |
 | [친구 추가](../frontend/src/components/friends/FriendAddDialog.tsx) · [로그아웃 확인](../frontend/src/components/settings/SettingsSignOutRow.tsx) | 기존 `Modal`의 페이드와 새 팝업 모션이 겹치지 않게 한다. 확인·취소와 Android 뒤로가기의 동작은 유지한다. |
-| [주변 쪽지 목록](../frontend/src/components/notes/NearbyNotesSheet.tsx) | [#138](https://github.com/ApptiveDev/yeogi-namgim/issues/138)의 지도 선택·카메라 전환에 맞춰 모달 시트를 표시한다. 아래로 밀거나 손잡이를 눌러 닫는다. Android에서는 시트 바깥 탭과 뒤로가기도 시트를 닫는다. 쪽지 열기를 누르면 시트가 닫힌 뒤 상세를 열고, 뒤로가면 목록과 스크롤 위치를 복원한다. |
+| [주변 쪽지 목록](../frontend/src/components/notes/NearbyNotesSheet.tsx) | [#138](https://github.com/ApptiveDev/yeogi-namgim/issues/138)의 지도 선택·카메라 전환에 맞춰 모달 시트를 표시한다. Android·iOS에서는 지도 위에 어두운 레이어를 그리고 선택한 마커는 그 위에 표시한다. 아래로 밀거나 손잡이 또는 시트 바깥을 눌러 닫는다. Android 뒤로가기도 시트를 닫는다. 쪽지 열기를 누르면 시트가 닫힌 뒤 상세를 열고, 뒤로가면 목록과 스크롤 위치를 복원한다. |
 | [쪽지 작성](../frontend/src/components/notes/NoteComposeSheet.tsx) | 지도 위 전체 화면 오버레이로 표시한다. |
 | 보관함 · 친구 · 마이페이지 | [#141](https://github.com/ApptiveDev/yeogi-namgim/issues/141)의 초기 로딩 스켈레톤은 아직 데이터가 없을 때 콘텐츠 자리를 보여준다. 재진입 시 캐시된 내용이 있으면 계속 보여준다. 새로고침·추가 조회·버튼 요청의 진행을 표시할 때는 해당 작업 위치에 표시를 둔다. |
 

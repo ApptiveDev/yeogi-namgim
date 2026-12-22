@@ -138,10 +138,11 @@ test('a friend activity stays at its note position above the independently loade
     react: { useState: (initial) => [initial()] },
     'react/jsx-runtime': { jsx: element, jsxs: element },
     'react-native': { Text: 'Text', View: 'View' },
-    '@maplibre/maplibre-react-native': { Map: 'Map', Marker: 'Marker' },
+    '@maplibre/maplibre-react-native': { Map: 'Map', Layer: 'Layer', Marker: 'Marker' },
     '@/components/notes/NoteMapLayer': { NoteMapLayer: 'NoteMapLayer' },
     '@/components/notes/NoteSelectionHighlight': { NoteSelectionHighlight: 'NoteSelectionHighlight' },
     '@/constants/home-map': require('../src/constants/home-map.ts'),
+    '@/constants/ui-motion': { UI_MOTION: { popup: { enter: 220, exit: 160 } } },
     '@/styles/home.styles': homeStyles,
     '@/styles/map-style': { localizedMapStyle: { layers: [] } },
   };
@@ -190,6 +191,21 @@ test('a friend activity stays at its note position above the independently loade
     initialCenter: center,
   });
   assert.equal(directlySelected.props.children.some((child) => child?.props.id === 'selected-friend-note-label'), false);
+
+  const sheetPoint = { id: 'group', center, count: 5, clusters: [] };
+  const dimmed = exports.HomeMap({ map: { mapClusters, nearbyMarkerHighlight: { key: 5, point: sheetPoint, isInside: true } },
+    dimNearby: true, initialCenter: center });
+  const children = dimmed.props.children;
+  const notes = children.find((child) => child?.type === 'NoteMapLayer');
+  const shade = children.find((child) => child?.props.id === 'nearby-notes-dim');
+  const selection = children.find((child) => child?.props.id === 'selected-note-highlight');
+  assert.equal(shade.props.type, 'background');
+  assert.equal(shade.props.paint['background-opacity'], 0.4);
+  assert.ok(children.indexOf(notes) < children.indexOf(shade));
+  assert.ok(children.indexOf(shade) < children.indexOf(selection));
+  assert.deepEqual(selection.props.children.props, { point: sheetPoint, isInside: true });
+  assert.equal(directlySelected.props.children.find((child) => child?.props.id === 'nearby-notes-dim')
+    .props.paint['background-opacity'], 0);
 });
 
 test('a friend activity stays highlighted after arrival while the map clusters load', async () => {

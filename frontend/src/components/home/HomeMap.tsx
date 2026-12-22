@@ -4,7 +4,8 @@ import { Camera, GeoJSONSource, Images, Layer, Map, Marker, type CameraRef, type
 
 import { NoteMapLayer } from '@/components/notes/NoteMapLayer';
 import { NoteSelectionHighlight } from '@/components/notes/NoteSelectionHighlight';
-import { DEFAULT_MAP_VIEW, getNoteHighlightSizes } from '@/constants/home-map';
+import { DEFAULT_MAP_VIEW, getNoteHighlightSizes, NEARBY_SHEET_DIM_OPACITY } from '@/constants/home-map';
+import { UI_MOTION } from '@/constants/ui-motion';
 import type { useHomeMap } from '@/hooks/use-home-map';
 import { styles } from '@/styles/home.styles';
 import { localizedMapStyle } from '@/styles/map-style';
@@ -17,16 +18,18 @@ const USER_LOCATION_IMAGES = {
 
 type Props = {
   map: ReturnType<typeof useHomeMap>;
+  dimNearby: boolean;
   initialCenter: [number, number];
   cameraRef: RefObject<CameraRef | null>;
   onComposeCameraIdle: (event: NativeSyntheticEvent<ViewStateChangeEvent>) => void;
 };
 
-export function HomeMap({ map, initialCenter, cameraRef, onComposeCameraIdle }: Props) {
+export function HomeMap({ map, dimNearby, initialCenter, cameraRef, onComposeCameraIdle }: Props) {
   const {
     mapRef, setIsMapReady, userPoint, userCircle, mapClusters, viewportBounds, reduceMotion,
-    handleRegionWillChange, handleRegionDidChange, updateMapBounds, markerHighlight,
+    handleRegionWillChange, handleRegionDidChange, updateMapBounds,
   } = map;
+  const markerHighlight = dimNearby ? map.nearbyMarkerHighlight : map.markerHighlight;
   // Start at the resolved location, so an earlier default viewport cannot dismiss the cover.
   const [initialViewState] = useState(() => ({
     ...DEFAULT_MAP_VIEW,
@@ -125,6 +128,11 @@ export function HomeMap({ map, initialCenter, cameraRef, onComposeCameraIdle }: 
           afterId={userPoint ? 'user-location-marker' : userCircle ? 'user-radius-outline' : BASE_MAP_TOP_LAYER}
           onPointPress={(point, loadClusters) => { void map.handleNotePointPress(point, loadClusters); }}
         />
+        <Layer id="nearby-notes-dim" type="background" paint={{
+          'background-color': '#000000',
+          'background-opacity': dimNearby ? NEARBY_SHEET_DIM_OPACITY : 0,
+          'background-opacity-transition': { duration: reduceMotion ? 0 : (dimNearby ? UI_MOTION.popup.enter : UI_MOTION.popup.exit) },
+        }} />
         {markerHighlight && (
           <Marker id="selected-note-highlight" lngLat={markerHighlight.point.center} pointerEvents="none">
             <NoteSelectionHighlight key={markerHighlight.key} point={markerHighlight.point} isInside={markerHighlight.isInside} />

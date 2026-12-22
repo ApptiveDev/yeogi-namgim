@@ -10,7 +10,7 @@ import { getNoteMarkers, MAP_NOTES_LIST_PAGE_SIZE, MAP_NOTES_PAGE_SIZE } from '@
 import type { MapBounds, MapClusterMarker, MapFilter, MapNoteLocation, MapNotePreview, MapViewport } from '@/api/types';
 import { getAuthState, getMemberSessionKey, runMemberRequest, subscribeAuth } from '@/auth/member-session';
 import type { NoteMapPoint } from '@/components/notes/NoteMapLayer';
-import { CAMERA_RETURN_DURATION, DEFAULT_MAP_VIEW, NEARBY_CAMERA_RETURN_DURATION, NOTE_READ_RADIUS_METERS } from '@/constants/home-map';
+import { CAMERA_RETURN_DURATION, DEFAULT_MAP_VIEW, NEARBY_CAMERA_RETURN_DURATION, NEARBY_CLUSTER_MIN_ZOOM, NOTE_READ_RADIUS_METERS } from '@/constants/home-map';
 import { useMotionPreference } from '@/hooks/use-motion-preference';
 import { useNoteMarkers } from '@/hooks/use-note-markers';
 import { subscribeBookmarkChanges } from '@/state/note-bookmarks';
@@ -28,7 +28,7 @@ export type NoteMapSelection = {
 type NoteMarkerHighlight = Pick<NoteMapSelection, 'key' | 'point' | 'isInside'> & { friendName?: string };
 export type NearbyNoteList = {
   key: number; status: 'loading' | 'ready' | 'error';
-  pointCount: number;
+  point: NoteMapPoint;
   notes: MapNotePreview[]; error: string | null;
   hasNext: boolean; loadingMore: boolean;
 };
@@ -125,6 +125,15 @@ export function useHomeMap({
   const visibleMapClusters = activityFocus && (moving || (activeActivity && !verifiedMap)) ? null : mapClusters;
   const selectedMapPoint = !isComposeOpen && selection?.owner === owner ? selection.value : null;
   const markerHighlight: NoteMarkerHighlight | null = selectedMapPoint?.isInside ? selectedMapPoint : activityHighlight;
+  const nearbyMarkerHighlight: NoteMarkerHighlight | null = nearbyNotes ? {
+    key: nearbyNotes.key,
+    point: nearbyNotes.point,
+    isInside: selectedMapPoint?.key === nearbyNotes.key ? selectedMapPoint.isInside
+      : Boolean(userCoordinates && viewport && viewport.zoom >= NEARBY_CLUSTER_MIN_ZOOM
+        && getDistanceMeters(userCoordinates, {
+          longitude: nearbyNotes.point.center[0], latitude: nearbyNotes.point.center[1],
+        }) <= NOTE_READ_RADIUS_METERS),
+  } : null;
 
   if (isComposeOpen && selection) setSelection(null);
   if (isComposeOpen && nearby) setNearby(null);
@@ -258,7 +267,7 @@ export function useHomeMap({
 
   const showNearbyList = (request: NearbyRequest, error: string | null) => {
     const notes = nearbyPreviews(request);
-    setNearby({ key: request.key, owner: request.owner, pointCount: request.point.count, status: 'ready', notes,
+    setNearby({ key: request.key, owner: request.owner, point: request.point, status: 'ready', notes,
       hasNext: request.hasNext || request.notes.size > request.visibleCount, loadingMore: false, error });
     if (notes.length) {
       const distanceMeters = notes.reduce<number | null>((nearest, note) => note.distanceMeters === null
@@ -281,7 +290,7 @@ export function useHomeMap({
     const manualPaging = request.filter === 'MINE' || request.filter === 'SAVED';
     request.targetCount ??= previousCount + (manualPaging ? MAP_NOTES_LIST_PAGE_SIZE : MAP_NOTES_PAGE_SIZE);
     request.visibleCount = manualPaging ? request.targetCount : Infinity;
-    setNearby({ key: request.key, owner: request.owner, pointCount: request.point.count,
+    setNearby({ key: request.key, owner: request.owner, point: request.point,
       status: previousCount ? 'ready' : 'loading', notes: nearbyPreviews(request),
       hasNext: request.hasNext || request.notes.size > request.visibleCount, loadingMore: previousCount > 0, error: null });
     try {
@@ -332,7 +341,7 @@ export function useHomeMap({
       } else {
         const message = error instanceof Error ? error.message : '쪽지 목록을 불러오지 못했어요.';
         if (request.notes.size) showNearbyList(request, message);
-        else setNearby({ key: request.key, owner: request.owner, pointCount: request.point.count, status: 'error', notes: [],
+        else setNearby({ key: request.key, owner: request.owner, point: request.point, status: 'error', notes: [],
           hasNext: request.hasNext, loadingMore: false, error: message });
       }
     } finally {
@@ -459,7 +468,7 @@ export function useHomeMap({
     },
     mapRef, setIsMapReady, isMapReady, isMapRendered, setIsMapRendered, setMapError, startupError: mapError,
     userPoint, userCircle, mapClusters: visibleMapClusters, viewportBounds: viewport?.bounds ?? null, reduceMotion, handleNotePointPress,
-    focusFriendActivity, markerHighlight,
+    focusFriendActivity, markerHighlight, nearbyMarkerHighlight,
     notesError, notesInitialLoading, retryNotes, clearMapSelection, dismissMapSelection,
     selectedMapPoint,
     nearbyNotes,
