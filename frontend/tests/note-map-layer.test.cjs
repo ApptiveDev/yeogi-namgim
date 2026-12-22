@@ -152,17 +152,22 @@ test('a friend activity stays at its note position above the independently loade
   const mapClusters = [{ id: 'group', latitude: 37, longitude: 127.002, count: 5 }];
 
   for (const [isInside, labelOffset] of [[false, -44], [true, -48]]) {
-    const point = { id: 'friend-note', center, count: 1, clusters: [] };
+    const point = { id: 'friend-note', activityNoteId: 'friend-note', center, count: 1, clusters: [] };
     const markerHighlight = { key: 3, point, isInside, friendName: '남김' };
+    const opened = [];
     const tree = exports.HomeMap({
-      map: { markerHighlight, mapClusters: null },
+      map: { markerHighlight, mapClusters, handleNotePointPress: (point) => opened.push(point) },
       initialCenter: [126, 36],
     });
     const marker = tree.props.children.find((child) => child?.type === 'Marker');
     assert.deepEqual(marker.props.lngLat, point.center);
-    assert.equal(marker.props.pointerEvents, 'none');
+    assert.equal(marker.props.pointerEvents, 'auto');
     assert.equal(marker.props.children.type, 'NoteSelectionHighlight');
     assert.deepEqual(marker.props.children.props, { point, isInside });
+    let stopped = false;
+    marker.props.onPress({ stopPropagation() { stopped = true; } });
+    assert.equal(stopped, true);
+    assert.deepEqual(opened, [point]);
 
     const label = tree.props.children.find((child) => child?.props.id === 'selected-friend-note-label');
     assert.deepEqual(label.props.lngLat, center);
@@ -177,13 +182,10 @@ test('a friend activity stays at its note position above the independently loade
     const { fontFamily, fontSize, color } = text.props.style;
     assert.deepEqual([fontFamily, fontSize, color], ['NotoSansKR-Regular', 11, '#FFFFFF']);
 
-    const loaded = exports.HomeMap({ map: { markerHighlight, mapClusters }, initialCenter: center });
-    const children = loaded.props.children;
+    const children = tree.props.children;
     const layer = children.find((child) => child?.type === 'NoteMapLayer');
-    const loadedMarker = children.find((child) => child?.type === 'Marker');
     assert.deepEqual(layer.props.clusters, mapClusters);
-    assert.ok(children.indexOf(layer) < children.indexOf(loadedMarker));
-    assert.deepEqual(loadedMarker, marker);
+    assert.ok(children.indexOf(layer) < children.indexOf(marker));
   }
 
   const directlySelected = exports.HomeMap({
@@ -203,15 +205,18 @@ test('a friend activity stays at its note position above the independently loade
   assert.equal(shade.props.paint['background-opacity'], 0.4);
   assert.ok(children.indexOf(notes) < children.indexOf(shade));
   assert.ok(children.indexOf(shade) < children.indexOf(selection));
+  assert.equal(selection.props.onPress, undefined);
+  assert.equal(selection.props.pointerEvents, 'none');
   assert.deepEqual(selection.props.children.props, { point: sheetPoint, isInside: true });
   assert.equal(directlySelected.props.children.find((child) => child?.props.id === 'nearby-notes-dim')
     .props.paint['background-opacity'], 0);
 });
 
-test('a friend activity stays highlighted after arrival while the map clusters load', async () => {
+test('friend activity waits for verification and opens only the selected note after retry', async () => {
   const loadHomeMapHook = loadComponent('../src/hooks/use-home-map.ts');
   const state = [];
   let hookIndex = 0;
+  let effects;
   const react = {
     useState(initial) {
       const slot = state[hookIndex++] ??= { value: initial };
@@ -220,7 +225,15 @@ test('a friend activity stays highlighted after arrival while the map clusters l
     useRef(initial) { return state[hookIndex++] ??= { current: initial }; },
     useCallback: (callback) => callback,
     useMemo: (create) => create(),
-    useEffect() {},
+    useEffect(run, dependencies) {
+      const index = hookIndex++;
+      const previous = state[index];
+      if (previous && dependencies.every((value, i) => Object.is(value, previous.dependencies[i]))) return;
+      effects.push(() => {
+        previous?.cleanup?.();
+        state[index] = { dependencies, cleanup: run() };
+      });
+    },
   };
   const target = [127.001, 37];
   const cluster = { id: 'server-target', noteId: 'note-target', latitude: target[1], longitude: target[0], count: 1 };
@@ -229,24 +242,42 @@ test('a friend activity stays highlighted after arrival while the map clusters l
   let accessDenied = false;
   let mapError = null;
   const unused = {};
+  const subscribe = () => () => {};
+  let confirmationError;
+  let canOpen = true;
+  const pageRequests = [];
+  const other = { noteId: 'other', distanceMeters: 4, accessStatus: 'OPENABLE' };
+  const note = { noteId: cluster.noteId, distanceMeters: 15, accessStatus: 'OPENABLE' };
   const mocks = {
     react,
     'expo-router': { useFocusEffect() {} },
     'expo-location': unused,
-    'react-native': unused,
-    '@/api/client': unused,
-    '@/api/map-notes': unused,
-    '@/api/notes': unused,
-    '@/auth/member-session': { getMemberSessionKey: () => 1 },
+    'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) } },
+    '@/api/client': { ApiError: class extends Error {} },
+    '@/api/map-notes': { async confirmFriendActivityNote() {
+      if (confirmationError) throw confirmationError;
+      return true;
+    } },
+    '@/api/notes': { MAP_NOTES_PAGE_SIZE: 500, MAP_NOTES_MAX_PAGE: 10_000, async getNoteMarkers(bounds, _token, page, location, filter) {
+      pageRequests.push({ bounds, page, location, filter });
+      if (page < 2) return { notes: [other], openableNotes: [other], page, hasNext: true };
+      const selected = canOpen ? note : { ...note, distanceMeters: 320, accessStatus: 'LOCKED' };
+      return { notes: [other, selected], openableNotes: canOpen ? [other, note] : [other], page, hasNext: false };
+    } },
+    '@/auth/member-session': {
+      getMemberSessionKey: () => 1, subscribeAuth: subscribe, runMemberRequest: (request) => request('token'),
+    },
     '@/constants/home-map': require('../src/constants/home-map.ts'),
     '@/hooks/use-motion-preference': { useMotionPreference: () => false },
     '@/hooks/use-note-markers': { useNoteMarkers: (_viewport, _refreshKey, moving) => ({
       clusters: currentMap?.clusters ?? verifiedMap.clusters, verifiedMap: moving ? null : currentMap, accessDenied, error: mapError,
+      retry() { currentMap = null; mapError = null; },
     }) },
-    '@/state/note-bookmarks': unused,
-    '@/state/note-reads': unused,
+    '@/state/note-bookmarks': { subscribeBookmarkChanges: subscribe },
+    '@/state/note-reads': { subscribeNoteReads: subscribe },
     '@/utils/distance': require('../src/utils/distance.ts'),
-    '@/utils/location-circle': unused,
+    '@/utils/location-circle': { createLocationCircle: () => null },
+    '@/utils/map-bounds': require('../src/utils/map-bounds.ts'),
     '@/utils/note-map-clusters': require('../src/utils/note-map-clusters.ts'),
   };
   const exports = {};
@@ -258,10 +289,14 @@ test('a friend activity stays highlighted after arrival while the map clusters l
   let nativeView = { center: [127, 37], zoom: 16, bounds: [126, 36, 128, 38] };
   const render = () => {
     hookIndex = 0;
+    effects = [];
     const map = exports.useHomeMap(options);
-    map.mapRef.current = { async getViewState() { return nativeView; } };
+    map.mapRef.current = { async getViewState() { return nativeView; }, async getZoom() { return nativeView.zoom; },
+      async project() { return [60, 70]; } };
+    effects.forEach((run) => run());
     return map;
   };
+  const settleVerification = () => new Promise((resolve) => setImmediate(resolve));
 
   await render().updateMapBounds();
   const activity = { id: 'note-target', mapCenter: target, friendName: '남김' };
@@ -277,25 +312,56 @@ test('a friend activity stays highlighted after arrival while the map clusters l
   await render().updateMapBounds();
   const loading = render();
   assert.equal(loading.mapClusters, null);
-  assert.equal(loading.markerHighlight?.point.count, 1);
-  assert.deepEqual(loading.markerHighlight?.point.center, target);
+  assert.equal(loading.markerHighlight, null);
 
   mapError = '지도를 불러오지 못했어요.';
-  assert.deepEqual(render().markerHighlight, loading.markerHighlight);
-  mapError = null;
+  assert.equal(render().markerHighlight, null);
+  assert.equal(render().notesError, mapError);
+  render().retryNotes();
+  assert.equal(render().markerHighlight, null);
   const group = { ...cluster, id: 'server-group', noteId: null, count: 5, longitude: 127.002,
     minLatitude: 37, maxLatitude: 37, minLongitude: 127.001, maxLongitude: 127.003 };
+  confirmationError = new Error('lookup failed');
   currentMap = { clusters: [group] };
   const loaded = render();
   assert.deepEqual(loaded.mapClusters, [group]);
-  assert.deepEqual(loaded.markerHighlight, loading.markerHighlight);
+  assert.equal(loaded.markerHighlight, null);
+  await settleVerification();
+  assert.equal(render().markerHighlight, null);
+  assert.equal(render().notesError, '친구 쪽지를 확인하지 못했어요.');
+
+  render().retryNotes();
+  assert.equal(render().notesError, null);
+  confirmationError = undefined;
+  currentMap = { clusters: [group] };
+  assert.equal(render().markerHighlight, null);
+  await settleVerification();
+  options.userCoordinates = { latitude: 37, longitude: 127 };
+  const confirmed = render();
+  assert.equal(confirmed.markerHighlight.point.count, 1);
+  assert.deepEqual(confirmed.markerHighlight.point.center, target);
+  nativeView = { ...nativeView, zoom: 15.99 };
+  await confirmed.handleNotePointPress(confirmed.markerHighlight.point);
+  assert.deepEqual(render().nearbyNotes.notes.map(({ noteId }) => noteId), [note.noteId]);
+  const bounds = { minLatitude: 37, maxLatitude: 37, minLongitude: target[0], maxLongitude: target[0] };
+  assert.deepEqual(pageRequests, [0, 1, 2].map((page) => ({ bounds, page, location: options.userCoordinates, filter: 'FRIENDS' })));
+
+  canOpen = false;
+  render().focusFriendActivity(activity);
+  render();
+  await settleVerification();
+  const locked = render();
+  await locked.handleNotePointPress(locked.markerHighlight.point);
+  assert.equal(render().nearbyNotes, null);
+  assert.equal(render().selectedMapPoint.distanceMeters, 320);
+  assert.deepEqual(render().selectedMapPoint.screenPoint, [60, 70]);
 
   currentMap = { clusters: [] };
   assert.equal(render().markerHighlight, null);
 
   currentMap = verifiedMap;
   render().focusFriendActivity(activity);
-  assert.equal(cameraMoves.length, 1);
+  assert.equal(cameraMoves.filter((move) => move.zoom === 16).length, 1);
   assert.equal(render().markerHighlight?.friendName, '남김');
   render().handleRegionWillChange({ nativeEvent: { animated: false, userInteraction: true } });
   assert.equal(render().markerHighlight, null);

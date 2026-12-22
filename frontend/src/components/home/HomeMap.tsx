@@ -134,7 +134,12 @@ export function HomeMap({ map, dimNearby, initialCenter, cameraRef, onComposeCam
           'background-opacity-transition': { duration: reduceMotion ? 0 : (dimNearby ? UI_MOTION.popup.enter : UI_MOTION.popup.exit) },
         }} />
         {markerHighlight && (
-          <Marker id="selected-note-highlight" lngLat={markerHighlight.point.center} pointerEvents="none">
+          <Marker id="selected-note-highlight" lngLat={markerHighlight.point.center}
+            pointerEvents={markerHighlight.friendName !== undefined ? 'auto' : 'none'}
+            onPress={markerHighlight.friendName !== undefined ? (event) => {
+              event.stopPropagation();
+              void map.handleNotePointPress(markerHighlight.point);
+            } : undefined}>
             <NoteSelectionHighlight key={markerHighlight.key} point={markerHighlight.point} isInside={markerHighlight.isInside} />
           </Marker>
         )}

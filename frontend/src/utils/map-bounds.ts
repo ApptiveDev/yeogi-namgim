@@ -1,4 +1,8 @@
-import type { MapBounds } from '../api/types';
+import type { MapBounds, MapNoteLocation } from '../api/types';
+
+export function getPointBounds({ latitude, longitude }: MapNoteLocation): MapBounds {
+  return { minLatitude: latitude, maxLatitude: latitude, minLongitude: longitude, maxLongitude: longitude };
+}
 
 const normalizeLongitude = (value: number) => value >= -180 && value <= 180
   ? value : ((value + 180) % 360 + 360) % 360 - 180;

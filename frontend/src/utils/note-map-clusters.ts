@@ -62,6 +62,7 @@ export type NoteMapPoint = {
   count: number;
   center: [longitude: number, latitude: number];
   clusters: readonly MapClusterMarker[];
+  activityNoteId?: string;
 };
 
 export const CLUSTER_PROPERTIES: GeoJSONSourceProps['clusterProperties'] = {
