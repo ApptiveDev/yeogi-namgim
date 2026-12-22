@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Icon/globe" clip-path="url(#clip0_0_6)">
+<path id="Vector" d="M12.5417 7C12.5417 10.0606 10.0606 12.5417 7 12.5417C3.93942 12.5417 1.45833 10.0606 1.45833 7C1.45833 3.93942 3.93942 1.45833 7 1.45833C10.0606 1.45833 12.5417 3.93942 12.5417 7Z" stroke-width="1.28333" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_2" d="M1.45833 7H12.5417" stroke-width="1.28333" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_3" d="M7 1.45833C8.51667 3.09167 9.275 4.95833 9.275 7C9.275 9.04167 8.51667 10.9083 7 12.5417C5.48333 10.9083 4.725 9.04167 4.725 7C4.725 4.95833 5.48333 3.09167 7 1.45833Z" stroke-width="1.28333" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+</g>
+<defs>
+<clipPath id="clip0_0_6">
+<rect width="14" height="14" fill="white"/>
+</clipPath>
+</defs>
+</svg>

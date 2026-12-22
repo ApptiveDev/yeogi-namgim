@@ -70,6 +70,8 @@ function HomeContent({ onRetry }: { onRetry: () => void }) {
     notesRefreshKey, getNearbySheetHeight,
   });
   const dimNearby = !isReadingNote && nearbyBackdropKey === map.nearbyNotes?.key;
+  const showMapControls = !isComposeOpen && !map.nearbyNotes;
+  const locationButtonBottom = insets.bottom + (map.filter === 'MINE' || map.filter === 'SAVED' ? 110 : 138);
   const showDetailBackdrop = detailBackdropKey === map.nearbyNotes?.key && (Platform.OS !== 'web' || !isReadingNote);
   const detailBackdrop = useVisibilityMotion(showDetailBackdrop ? detailBackdropKey : null,
     { enter: 220, exit: isReadingNote ? 120 : 0 });
@@ -128,8 +130,12 @@ function HomeContent({ onRetry }: { onRetry: () => void }) {
       <MapSelector
         isComposeOpen={isComposeOpen}
         dimNearby={dimNearby}
+        showArchiveButton={showMapControls}
         selected={map.filter}
         onSelect={map.selectFilter}
+        tags={map.tags}
+        onToggleTag={map.toggleTag}
+        onClearTags={map.clearTags}
         fontsLoaded={fontsLoaded}
         fontError={fontError}
         insets={insets}
@@ -142,14 +148,15 @@ function HomeContent({ onRetry }: { onRetry: () => void }) {
       )}
       <Snackbar
         message={homeReady && !isReadingNote && !isComposeOpen && !map.nearbyNotes && !map.selectedMapPoint ? map.notesError : null}
-        bottom={insets.bottom + 96}
+        bottom={locationButtonBottom + styles.locationButton.height + 10}
         actionLabel="다시 시도"
         onAction={map.retryNotes}
       />
 
-      {!isComposeOpen && !map.nearbyNotes && <Pressable
+      {showMapControls && <Pressable
         style={[
           styles.locationButton,
+          { right: insets.right + 24, bottom: locationButtonBottom },
           isFollowingUser &&
             styles.locationButtonActive,
         ]}
@@ -160,7 +167,7 @@ function HomeContent({ onRetry }: { onRetry: () => void }) {
         </Text>
       </Pressable>}
 
-      {!isComposeOpen && !map.nearbyNotes && <BottomTabBar onAddPress={() => { map.clearMapSelection(); void openCompose(map.mapRef); }} />}
+      {showMapControls && <BottomTabBar onAddPress={() => { map.clearMapSelection(); void openCompose(map.mapRef); }} />}
 
       {isComposeOpen && (
         <NoteComposeSheet

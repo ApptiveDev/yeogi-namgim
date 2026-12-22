@@ -4,16 +4,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { NoteTag } from '@/api/types';
 import { ScreenColors as C } from '@/constants/colors';
 import { FontFamilies } from '@/constants/fonts';
+import { COMPOSE_NOTE_TAGS } from '@/constants/note-tags';
 
 const GUTTER = 24;
-const TAGS = [
-  { value: 'DAILY', label: '일상' },
-  { value: 'RESTAURANT', label: '맛집' },
-  { value: 'CAFE', label: '카페' },
-  { value: 'MEMORY', label: '추억' },
-  { value: 'WORRY', label: '고민' },
-  { value: 'TOUCHED', label: '감동' },
-] as const;
 
 type Props = {
   value: NoteTag | null;
@@ -34,7 +27,7 @@ export function NoteTagPicker({ value, disabled, onChange }: Props) {
       style={s.row}
       contentContainerStyle={s.options}
     >
-      {TAGS.map((tag) => {
+      {COMPOSE_NOTE_TAGS.map((tag) => {
         const selected = tag.value === value;
         return (
           <Pressable

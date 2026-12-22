@@ -77,7 +77,8 @@ function NearbyNotesModal({ list, filter, height, onClose, onLoadMore, onOpen, o
   const insets = useSafeAreaInsets();
   const isSinglePoint = list.point.count === 1;
   const singleNote = list.status === 'ready' && isSinglePoint ? list.notes[0] : undefined;
-  if (filter === 'ALL' && !isSinglePoint && list.status === 'ready' && initialNeighborhood === undefined) {
+  const showNeighborhood = filter === 'PUBLIC';
+  if (showNeighborhood && !isSinglePoint && list.status === 'ready' && initialNeighborhood === undefined) {
     const neighborhood = list.notes.slice(0, NEIGHBORHOOD_SEARCH_LIMIT)
       .map((note) => note.neighborhood?.trim())
       .find(Boolean);
@@ -138,7 +139,7 @@ function NearbyNotesModal({ list, filter, height, onClose, onLoadMore, onOpen, o
           {!isSinglePoint && <View style={s.header}>
             <View style={s.headingRow}>
               <Text style={s.heading} accessibilityRole="header">쪽지{list.status === 'ready' && <Text style={s.count}> {list.notes.length}개{list.hasNext ? ' 불러옴' : ''}</Text>}</Text>
-              {filter === 'ALL' && initialNeighborhood && (
+              {showNeighborhood && initialNeighborhood && (
                 <Text style={s.location} numberOfLines={1}>{initialNeighborhood} 주변</Text>
               )}
             </View>

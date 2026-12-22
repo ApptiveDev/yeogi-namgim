@@ -7,6 +7,7 @@ import type {
   NoteMarkersResponse,
   NoteCreateRequest,
   NoteCreateResponse,
+  NoteTag,
 } from './types';
 
 export async function createNote(request: NoteCreateRequest, token: string): Promise<NoteCreateResponse> {
@@ -29,7 +30,10 @@ export const MAP_NOTES_PAGE_SIZE = 500;
 export const MAP_NOTES_LIST_PAGE_SIZE = 20;
 export const MAP_NOTES_MAX_PAGE = 10_000;
 
-export async function getNoteMarkers(bounds: MapBounds, token: string, page = 0, location?: MapNoteLocation, filter: MapFilter = 'ALL'): Promise<NoteMarkersResponse> {
+export async function getNoteMarkers(
+  bounds: MapBounds, token: string, page = 0, location?: MapNoteLocation, filter: MapFilter = 'ALL',
+  tags: readonly NoteTag[] = [],
+): Promise<NoteMarkersResponse> {
   const query = new URLSearchParams({
     minLatitude: String(bounds.minLatitude),
     minLongitude: String(bounds.minLongitude),
@@ -39,6 +43,7 @@ export async function getNoteMarkers(bounds: MapBounds, token: string, page = 0,
     size: String(filter === 'MINE' || filter === 'SAVED' ? MAP_NOTES_LIST_PAGE_SIZE : MAP_NOTES_PAGE_SIZE),
     filter,
   });
+  if (filter === 'PUBLIC' && tags.length) query.set('tags', tags.join(','));
 
   if (location) {
     query.set('latitude', String(location.latitude));
