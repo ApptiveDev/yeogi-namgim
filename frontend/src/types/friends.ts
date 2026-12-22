@@ -11,7 +11,10 @@ export type FriendActivity = {
   friend: FriendProfile;
   locationLabel: string;
   createdAtMs: number;
+  mapCenter?: [longitude: number, latitude: number];
 };
+
+export type FriendActivityMapTarget = Pick<FriendActivity, 'id' | 'mapCenter'> & { friendName: string };
 
 export type FriendsData = {
   friends: readonly FriendProfile[];

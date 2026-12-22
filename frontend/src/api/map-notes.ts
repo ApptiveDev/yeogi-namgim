@@ -1,8 +1,9 @@
 import { getMemberSessionKey, runMemberRequest } from '../auth/member-session';
 import { MAP_CLUSTER_GRID_SIZE } from '../constants/home-map';
-import { splitMapBounds } from '../utils/map-bounds';
+import { getPointBounds, splitMapBounds } from '../utils/map-bounds';
 import { getMapClusters } from './map-clusters';
-import type { MapBounds, MapClusterMarker, MapFilter } from './types';
+import { getNoteMarkers, MAP_NOTES_MAX_PAGE } from './notes';
+import type { MapBounds, MapClusterMarker, MapFilter, MapNoteLocation } from './types';
 
 export async function loadMapClusters(bounds: MapBounds, isCurrent: () => boolean, filter: MapFilter = 'ALL'): Promise<MapClusterMarker[] | null> {
   const owner = getMemberSessionKey();
@@ -17,4 +18,17 @@ export async function loadMapClusters(bounds: MapBounds, isCurrent: () => boolea
   }));
   if (!active() || results.some((result) => result === null)) return null;
   return results.flatMap((result) => result ?? []);
+}
+
+export async function confirmFriendActivityNote(noteId: string, { latitude, longitude }: MapNoteLocation, isCurrent: () => boolean) {
+  const bounds = getPointBounds({ latitude, longitude });
+  const owner = getMemberSessionKey();
+  const active = () => isCurrent() && owner === getMemberSessionKey();
+  for (let page = 0; page <= MAP_NOTES_MAX_PAGE && active(); page += 1) {
+    const result = await runMemberRequest((token) => getNoteMarkers(bounds, token, page, undefined, 'FRIENDS'));
+    if (!active()) return false;
+    if (result.notes.some((note) => note.noteId === noteId && note.latitude === latitude && note.longitude === longitude)) return true;
+    if (!result.hasNext) break;
+  }
+  return false;
 }

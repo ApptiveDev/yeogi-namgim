@@ -1,5 +1,7 @@
 import { StyleSheet } from 'react-native';
 
+import { FontFamilies } from '@/constants/fonts';
+
 export const styles = StyleSheet.create({
     container: {
         flex: 1,
@@ -7,6 +9,22 @@ export const styles = StyleSheet.create({
 
     map: {
         flex: 1,
+    },
+
+    friendNoteLabel: {
+        maxWidth: 280,
+        borderRadius: 999,
+        backgroundColor: '#000000',
+        paddingVertical: 6,
+        paddingHorizontal: 10,
+    },
+
+    friendNoteLabelText: {
+        fontFamily: FontFamilies.notoSansKrRegular,
+        fontSize: 11,
+        color: '#FFFFFF',
+        includeFontPadding: false,
+        textAlign: 'center',
     },
 
     notesStatus: {

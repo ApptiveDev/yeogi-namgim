@@ -2,31 +2,57 @@ import * as Location from 'expo-location';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { Alert, AppState, type NativeSyntheticEvent } from 'react-native';
-import type { CameraRef, MapRef, ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
+import type { CameraRef, MapRef, ViewState, ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 
 import { ApiError } from '@/api/client';
-import { getNoteMarkers, MAP_NOTES_LIST_PAGE_SIZE, MAP_NOTES_PAGE_SIZE } from '@/api/notes';
+import { confirmFriendActivityNote } from '@/api/map-notes';
+import { getNoteMarkers, MAP_NOTES_LIST_PAGE_SIZE, MAP_NOTES_MAX_PAGE, MAP_NOTES_PAGE_SIZE } from '@/api/notes';
 import type { MapBounds, MapClusterMarker, MapFilter, MapNoteLocation, MapNotePreview, MapViewport } from '@/api/types';
 import { getAuthState, getMemberSessionKey, runMemberRequest, subscribeAuth } from '@/auth/member-session';
 import type { NoteMapPoint } from '@/components/notes/NoteMapLayer';
-import { CAMERA_RETURN_DURATION, DEFAULT_MAP_VIEW, NEARBY_CAMERA_RETURN_DURATION, NOTE_READ_RADIUS_METERS } from '@/constants/home-map';
+import { CAMERA_RETURN_DURATION, DEFAULT_MAP_VIEW, NEARBY_CAMERA_RETURN_DURATION, NEARBY_CLUSTER_MIN_ZOOM, NOTE_READ_RADIUS_METERS } from '@/constants/home-map';
 import { useMotionPreference } from '@/hooks/use-motion-preference';
 import { useNoteMarkers } from '@/hooks/use-note-markers';
 import { subscribeBookmarkChanges } from '@/state/note-bookmarks';
 import { subscribeNoteReads } from '@/state/note-reads';
+import type { FriendActivityMapTarget } from '@/types/friends';
+import { getDistanceMeters } from '@/utils/distance';
 import { createLocationCircle } from '@/utils/location-circle';
+import { getPointBounds } from '@/utils/map-bounds';
+import { findActivityMarker } from '@/utils/note-map-clusters';
 
 const SINGLE_NOTE_PAGE_LIMIT = 2;
 
 export type NoteMapSelection = {
   key: number; point: NoteMapPoint; isInside: boolean; distanceMeters: number | null; screenPoint?: [number, number];
 };
+type NoteMarkerHighlight = Pick<NoteMapSelection, 'key' | 'point' | 'isInside'> & { friendName?: string };
 export type NearbyNoteList = {
   key: number; status: 'loading' | 'ready' | 'error';
-  pointCount: number;
+  point: NoteMapPoint;
   notes: MapNotePreview[]; error: string | null;
   hasNext: boolean; loadingMore: boolean;
 };
+
+type ActivityFocus = {
+  key: number;
+  owner: number;
+  noteId: string;
+  friendName: string;
+  location: MapNoteLocation;
+  verification?: {
+    map: NonNullable<ReturnType<typeof useNoteMarkers>['verifiedMap']>;
+    error: string | null;
+  };
+};
+
+type SettledViewport = MapViewport & Pick<ViewState, 'center'>;
+
+function isActivityCameraAtTarget(viewport: SettledViewport | null, location: MapNoteLocation) {
+  if (!viewport || Math.abs(viewport.zoom - DEFAULT_MAP_VIEW.zoom) > 0.02) return false;
+  const [longitude, latitude] = viewport.center;
+  return getDistanceMeters({ longitude, latitude }, location) <= 1;
+}
 
 type NearbyRequest = {
   filter: MapFilter;
@@ -79,18 +105,70 @@ export function useHomeMap({
   const [isMapReady, setIsMapReady] = useState(false);
   const [isMapRendered, setIsMapRendered] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
-  const [viewport, setViewport] = useState<MapViewport | null>(null);
+  const [viewport, setViewport] = useState<SettledViewport | null>(null);
   const [moving, setMoving] = useState(false);
+  const [activityFocus, setActivityFocus] = useState<ActivityFocus | null>(null);
   const [selection, setSelection] = useState<{ owner: number; value: NoteMapSelection } | null>(null);
   const [nearby, setNearby] = useState<(NearbyNoteList & { owner: number }) | null>(null);
   const owner = getMemberSessionKey();
   const nearbyNotes = !isComposeOpen && nearby?.owner === owner ? nearby : null;
   const nearbyKey = nearbyNotes?.key;
-  const { clusters: mapClusters, error: notesError, initialLoading: notesInitialLoading, retry: retryNotes }
+  const { clusters: mapClusters, verifiedMap, accessDenied, error: notesError, initialLoading: notesInitialLoading, retry: retryNotes }
     = useNoteMarkers(viewport, notesRefreshKey, moving, filter);
+  const activeActivity = !isComposeOpen && !moving && filter === 'FRIENDS' && activityFocus?.owner === owner
+    && isActivityCameraAtTarget(viewport, activityFocus.location) ? activityFocus : null;
+  const focusedActivityMarker = activeActivity && verifiedMap
+    ? findActivityMarker(verifiedMap.clusters, activeActivity.noteId, activeActivity.location) : undefined;
+  const activityUnavailable = accessDenied || (verifiedMap && !focusedActivityMarker);
+  const attempt = activeActivity?.verification;
+  const verification = attempt?.map === verifiedMap ? attempt : undefined;
+  const activityConfirmed = focusedActivityMarker
+    && (focusedActivityMarker.noteId !== null || verification?.error === null);
+  const activityHighlight: NoteMarkerHighlight | null = activeActivity && activityConfirmed && !notesError && !accessDenied ? {
+    key: activeActivity.key,
+    point: { id: activeActivity.noteId, activityNoteId: activeActivity.noteId,
+      center: [activeActivity.location.longitude, activeActivity.location.latitude], count: 1, clusters: [] },
+    isInside: userCoordinates !== null && getDistanceMeters(userCoordinates, activeActivity.location) <= NOTE_READ_RADIUS_METERS,
+    friendName: activeActivity.friendName,
+  } : null;
+  const visibleMapClusters = activityFocus && (moving || (activeActivity && !verifiedMap)) ? null : mapClusters;
+  const selectedMapPoint = !isComposeOpen && selection?.owner === owner ? selection.value : null;
+  const markerHighlight: NoteMarkerHighlight | null = selectedMapPoint?.isInside ? selectedMapPoint : activityHighlight;
+  const nearbyMarkerHighlight: NoteMarkerHighlight | null = nearbyNotes ? {
+    key: nearbyNotes.key,
+    point: nearbyNotes.point,
+    isInside: selectedMapPoint?.key === nearbyNotes.key ? selectedMapPoint.isInside
+      : Boolean(userCoordinates && viewport && viewport.zoom >= NEARBY_CLUSTER_MIN_ZOOM
+        && getDistanceMeters(userCoordinates, {
+          longitude: nearbyNotes.point.center[0], latitude: nearbyNotes.point.center[1],
+        }) <= NOTE_READ_RADIUS_METERS),
+  } : null;
 
   if (isComposeOpen && selection) setSelection(null);
   if (isComposeOpen && nearby) setNearby(null);
+  if (activeActivity && activityUnavailable) setActivityFocus(null);
+
+  useEffect(() => {
+    if (!activeActivity || !verifiedMap || focusedActivityMarker?.noteId !== null || verification) return;
+    let current = true;
+    const isCurrent = () => current && activeActivity.owner === getMemberSessionKey();
+    void confirmFriendActivityNote(activeActivity.noteId, activeActivity.location, isCurrent).then((visible) => {
+      if (isCurrent()) {
+        setActivityFocus((focus) => {
+          if (focus !== activeActivity) return focus;
+          return visible ? { ...focus, verification: { map: verifiedMap, error: null } } : null;
+        });
+      }
+    }).catch((error: unknown) => {
+      if (!isCurrent()) return;
+      const denied = error instanceof ApiError && (error.status === 401 || error.status === 403);
+      setActivityFocus((focus) => {
+        if (focus !== activeActivity) return focus;
+        return denied ? null : { ...focus, verification: { map: verifiedMap, error: '친구 쪽지를 확인하지 못했어요.' } };
+      });
+    });
+    return () => { current = false; };
+  }, [activeActivity, focusedActivityMarker, verification, verifiedMap]);
 
   useEffect(() => {
     pressGeneration.current += 1;
@@ -129,6 +207,7 @@ export function useHomeMap({
   const clearMapSelection = useCallback(() => {
     discardMapSelection();
     restoreMapPadding();
+    setActivityFocus(null);
   }, [discardMapSelection, restoreMapPadding]);
 
   const dismissMapSelection = useCallback(() => {
@@ -200,7 +279,7 @@ export function useHomeMap({
 
   const showNearbyList = (request: NearbyRequest, error: string | null) => {
     const notes = nearbyPreviews(request);
-    setNearby({ key: request.key, owner: request.owner, pointCount: request.point.count, status: 'ready', notes,
+    setNearby({ key: request.key, owner: request.owner, point: request.point, status: 'ready', notes,
       hasNext: request.hasNext || request.notes.size > request.visibleCount, loadingMore: false, error });
     if (notes.length) {
       const distanceMeters = notes.reduce<number | null>((nearest, note) => note.distanceMeters === null
@@ -219,11 +298,12 @@ export function useHomeMap({
       && AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
     const previousCount = Math.min(request.notes.size, request.visibleCount);
     const isSinglePoint = request.point.count === 1;
-    const singleNoteId = request.point.clusters[0]?.noteId;
+    const singleNoteId = request.point.activityNoteId ?? request.point.clusters[0]?.noteId;
+    const lastSingleNotePage = request.point.activityNoteId ? MAP_NOTES_MAX_PAGE : SINGLE_NOTE_PAGE_LIMIT - 1;
     const manualPaging = request.filter === 'MINE' || request.filter === 'SAVED';
     request.targetCount ??= previousCount + (manualPaging ? MAP_NOTES_LIST_PAGE_SIZE : MAP_NOTES_PAGE_SIZE);
     request.visibleCount = manualPaging ? request.targetCount : Infinity;
-    setNearby({ key: request.key, owner: request.owner, pointCount: request.point.count,
+    setNearby({ key: request.key, owner: request.owner, point: request.point,
       status: previousCount ? 'ready' : 'loading', notes: nearbyPreviews(request),
       hasNext: request.hasNext || request.notes.size > request.visibleCount, loadingMore: previousCount > 0, error: null });
     try {
@@ -246,7 +326,7 @@ export function useHomeMap({
         if (page.hasNext) request.page = page.page + 1;
         else { request.range += 1; request.page = 0; }
         request.hasNext = request.range < request.bounds.length
-          && !(isSinglePoint && (request.hasNotes || page.page + 1 >= SINGLE_NOTE_PAGE_LIMIT));
+          && !(isSinglePoint && (request.hasNotes || page.page >= lastSingleNotePage));
         // Do not fetch another page just to replace a card removed during this request.
         if (!isSinglePoint && request.bookmarkChanges !== bookmarkChanges) break;
       }
@@ -274,7 +354,7 @@ export function useHomeMap({
       } else {
         const message = error instanceof Error ? error.message : '쪽지 목록을 불러오지 못했어요.';
         if (request.notes.size) showNearbyList(request, message);
-        else setNearby({ key: request.key, owner: request.owner, pointCount: request.point.count, status: 'error', notes: [],
+        else setNearby({ key: request.key, owner: request.owner, point: request.point, status: 'error', notes: [],
           hasNext: request.hasNext, loadingMore: false, error: message });
       }
     } finally {
@@ -295,7 +375,7 @@ export function useHomeMap({
       const duration = reduceMotion ? 0 : CAMERA_RETURN_DURATION;
       const camera = cameraRef.current;
       if (!camera) return;
-      if (zoom < DEFAULT_MAP_VIEW.zoom && filter !== 'MINE' && filter !== 'SAVED') {
+      if (!point.activityNoteId && zoom < DEFAULT_MAP_VIEW.zoom && filter !== 'MINE' && filter !== 'SAVED') {
         camera.easeTo({ center: point.center, zoom: Math.min(zoom + 2, DEFAULT_MAP_VIEW.zoom), duration });
         return;
       }
@@ -305,9 +385,10 @@ export function useHomeMap({
       }
       const clusters = loadClusters ? await loadClusters() : point.clusters;
       if (generation !== pressGeneration.current || owner !== getMemberSessionKey()) return;
-      if (!clusters.length) throw new Error('선택한 쪽지 묶음을 확인하지 못했어요. 다시 눌러 주세요.');
+      if (!point.activityNoteId && !clusters.length) throw new Error('선택한 쪽지 묶음을 확인하지 못했어요. 다시 눌러 주세요.');
       const request: NearbyRequest = { key: generation, owner, filter, point: { ...point, clusters },
-        bounds: clusters.map(({ minLatitude, maxLatitude, minLongitude, maxLongitude }) =>
+        bounds: point.activityNoteId ? [getPointBounds({ longitude: point.center[0], latitude: point.center[1] })]
+          : clusters.map(({ minLatitude, maxLatitude, minLongitude, maxLongitude }) =>
           ({ minLatitude, maxLatitude, minLongitude, maxLongitude })),
         location: { latitude: userCoordinates.latitude, longitude: userCoordinates.longitude },
         range: 0, page: 0, hasNext: true, busy: false, notes: new Map(), hasNotes: false,
@@ -323,11 +404,15 @@ export function useHomeMap({
   };
 
   const handleRegionWillChange = (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-    if (!event.nativeEvent.userInteraction && (listAnchor.current || listCameraTransition.current)) return;
+    const { animated, userInteraction } = event.nativeEvent;
+    if (!userInteraction && (listAnchor.current || listCameraTransition.current)) return;
     boundsGeneration.current += 1;
-    clearMapSelection();
+    discardMapSelection();
+    restoreMapPadding();
     setMoving(true);
-    if (event.nativeEvent.userInteraction) {
+    if (userInteraction) {
+      // Some native camera animations also report user interaction while moving to the target.
+      setActivityFocus((focus) => animated && focus && !isActivityCameraAtTarget(viewport, focus.location) ? focus : null);
       resumeFollowingAfterCloseRef.current = false;
       setIsFollowingUser(false);
     }
@@ -338,12 +423,13 @@ export function useHomeMap({
     try {
       const map = mapRef.current;
       if (!map) return;
-      const [value, zoom] = await Promise.all([map.getBounds(), map.getZoom()]);
-      if (generation !== boundsGeneration.current || !Number.isFinite(zoom)) return;
-      const [west, south, east, north] = value;
+      const { bounds, center, zoom } = await map.getViewState();
+      if (generation !== boundsGeneration.current || !Number.isFinite(zoom) || !center.every(Number.isFinite)) return;
+      const [west, south, east, north] = bounds;
       setViewport((previous) => previous && previous.zoom === zoom && previous.bounds.minLatitude === south
         && previous.bounds.maxLatitude === north && previous.bounds.minLongitude === west && previous.bounds.maxLongitude === east
-        ? previous : { bounds: { minLatitude: south, maxLatitude: north, minLongitude: west, maxLongitude: east }, zoom });
+        && previous.center[0] === center[0] && previous.center[1] === center[1]
+        ? previous : { bounds: { minLatitude: south, maxLatitude: north, minLongitude: west, maxLongitude: east }, center, zoom });
       setMoving(false);
     } catch (error) {
       if (generation === boundsGeneration.current) {
@@ -371,6 +457,22 @@ export function useHomeMap({
     if (status === 'granted') setIsFollowingUser(true);
   };
 
+  const focusFriendActivity = ({ id, mapCenter, friendName }: FriendActivityMapTarget) => {
+    clearMapSelection();
+    setFilter('FRIENDS');
+    if (!mapCenter) return;
+    const location = { longitude: mapCenter[0], latitude: mapCenter[1] };
+    resumeFollowingAfterCloseRef.current = false;
+    setIsFollowingUser(false);
+    setActivityFocus({ owner, noteId: id, friendName, key: pressGeneration.current, location });
+    const camera = cameraRef.current;
+    if (!camera || (!moving && isActivityCameraAtTarget(viewport, location))) return;
+    boundsGeneration.current += 1;
+    setMoving(true);
+    camera.easeTo({ center: mapCenter, zoom: DEFAULT_MAP_VIEW.zoom,
+      padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: reduceMotion ? 0 : CAMERA_RETURN_DURATION });
+  };
+
   return {
     filter,
     selectFilter: (next: MapFilter) => {
@@ -379,9 +481,11 @@ export function useHomeMap({
       setFilter(next);
     },
     mapRef, setIsMapReady, isMapReady, isMapRendered, setIsMapRendered, setMapError, startupError: mapError,
-    userPoint, userCircle, mapClusters, viewportBounds: viewport?.bounds ?? null, reduceMotion, handleNotePointPress,
-    notesError, notesInitialLoading, retryNotes, clearMapSelection, dismissMapSelection,
-    selectedMapPoint: !isComposeOpen && selection?.owner === owner ? selection.value : null,
+    userPoint, userCircle, mapClusters: visibleMapClusters, viewportBounds: viewport?.bounds ?? null, reduceMotion, handleNotePointPress,
+    focusFriendActivity, markerHighlight, nearbyMarkerHighlight,
+    notesError: notesError ?? verification?.error ?? null,
+    notesInitialLoading, retryNotes, clearMapSelection, dismissMapSelection,
+    selectedMapPoint,
     nearbyNotes,
     dismissNearbyNotes,
     loadMoreNearbyNotes: () => { if (nearbyRequest.current) void fetchNearbyNotes(nearbyRequest.current); },

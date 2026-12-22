@@ -1,7 +1,7 @@
 import type { GeoJSONSourceProps, GeoJSONSourceRef } from '@maplibre/maplibre-react-native';
 import type { Feature, FeatureCollection, Point } from 'geojson';
 
-import type { MapBounds, MapClusterMarker } from '@/api/types';
+import type { MapBounds, MapClusterMarker, MapNoteLocation } from '@/api/types';
 import { splitMapBounds } from './map-bounds';
 
 type Clusters = readonly MapClusterMarker[] | null;
@@ -62,6 +62,7 @@ export type NoteMapPoint = {
   count: number;
   center: [longitude: number, latitude: number];
   clusters: readonly MapClusterMarker[];
+  activityNoteId?: string;
 };
 
 export const CLUSTER_PROPERTIES: GeoJSONSourceProps['clusterProperties'] = {
@@ -71,6 +72,14 @@ export const CLUSTER_PROPERTIES: GeoJSONSourceProps['clusterProperties'] = {
 export const toMapPoint = (cluster: MapClusterMarker): NoteMapPoint => ({
   id: cluster.id, count: cluster.count, center: [cluster.longitude, cluster.latitude], clusters: [cluster],
 });
+
+export function findActivityMarker(clusters: readonly MapClusterMarker[], noteId: string, location: MapNoteLocation) {
+  const { longitude, latitude } = location;
+  return clusters.find((cluster) => cluster.noteId === noteId)
+    ?? clusters.find((cluster) => cluster.count > 1 && cluster.noteId === null
+      && latitude >= cluster.minLatitude && latitude <= cluster.maxLatitude
+      && longitude >= cluster.minLongitude && longitude <= cluster.maxLongitude);
+}
 
 export function createNoteMapData(clusters: readonly MapClusterMarker[]): FeatureCollection<Point> {
   return { type: 'FeatureCollection', features: clusters.map((cluster) => ({

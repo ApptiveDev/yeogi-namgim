@@ -255,7 +255,8 @@ test('friend activity feed maps card metadata and retries overlapping pages', as
   const { getFriendPages } = require('../src/state/friend-pages.ts');
   const { activities: store } = getFriendPages();
   const createdAt = '2026-11-01T00:00:00Z';
-  const activity = { noteId: 'note-1', friendId: friend.friendId, nickname: friend.nickname, placeName: '서울숲', neighborhood: '성수동', createdAt };
+  const activity = { noteId: 'note-1', friendId: friend.friendId, nickname: friend.nickname,
+    latitude: 37.123456, longitude: 127.654321, placeName: '서울숲', neighborhood: '성수동', createdAt };
   const page = (activities, index, hasNext) => ok({ activities, page: index, size: 20, hasNext });
 
   respond = () => page([activity], 0, true);
@@ -266,6 +267,7 @@ test('friend activity feed maps card metadata and retries overlapping pages', as
     friend: { id: friend.friendId, displayName: friend.nickname, avatarUrl: null },
     locationLabel: '서울숲',
     createdAtMs: Date.parse(createdAt),
+    mapCenter: [127.654321, 37.123456],
   }]);
 
   respond = () => page([{ ...activity, createdAt: 'invalid' }], 1, false);
@@ -276,14 +278,16 @@ test('friend activity feed maps card metadata and retries overlapping pages', as
 
   respond = () => page([
     activity,
-    { ...activity, noteId: 'note-2', placeName: null },
-    { ...activity, noteId: 'note-3', placeName: ' ', neighborhood: null },
+    { ...activity, noteId: 'note-2', placeName: null, latitude: 91 },
+    { ...activity, noteId: 'note-3', placeName: ' ', neighborhood: null, longitude: undefined },
   ], 1, false);
   await store.retry();
   const loaded = store.getSnapshot();
   assert.deepEqual(loaded.items.map(({ id, locationLabel }) => [id, locationLabel]), [
     ['note-1', '서울숲'], ['note-2', '성수동'], ['note-3', '장소 정보 없음'],
   ]);
+  assert.equal(loaded.items[1].mapCenter, undefined);
+  assert.equal(loaded.items[2].mapCenter, undefined);
   assert.equal(loaded.error, null);
   assert.equal(loaded.hasNext, false);
   assert.deepEqual(calls.map(({ query }) => query.get('page')), ['0', '1', '1']);
@@ -325,6 +329,15 @@ test('returning to the feed quietly revalidates all loaded pages and changes onl
   assert.equal(store.getSnapshot(), previous);
   assert.equal(changes, 0);
 
+  pages = [[first], [{ ...second, latitude: 0, longitude: 0 }, third]];
+  respond = response;
+  await store.revalidate();
+  const withCoordinates = store.getSnapshot();
+  assert.equal(withCoordinates.items[0], previous.items[0]);
+  assert.notEqual(withCoordinates.items[1], previous.items[1]);
+  assert.deepEqual(withCoordinates.items[1].mapCenter, [0, 0]);
+  assert.equal(withCoordinates.items[2], previous.items[2]);
+
   pages = [[first], [{ ...second, placeName: '새 장소' }]];
   respond = response;
   await store.revalidate();
@@ -333,8 +346,51 @@ test('returning to the feed quietly revalidates all loaded pages and changes onl
   assert.equal(updated.items[0], previous.items[0]);
   assert.notEqual(updated.items[1], previous.items[1]);
   assert.equal(updated.items[1].locationLabel, '새 장소');
-  assert.deepEqual(calls.map(({ query }) => query.get('page')), ['0', '1', '0', '1', '0', '1']);
-  assert.equal(changes, 1);
+  assert.deepEqual(calls.map(({ query }) => query.get('page')), ['0', '1', '0', '1', '0', '1', '0', '1']);
+  assert.equal(changes, 2);
+});
+
+test('a friend activity map target is consumed once and cleared when the account changes', async () => {
+  const { queueFriendActivityMapTarget, takeFriendActivityMapTarget } = require('../src/state/friend-pages.ts');
+  const activity = { id: 'note-1', mapCenter: [127, 37], friend: { displayName: '남김' } };
+  queueFriendActivityMapTarget(activity);
+  assert.deepEqual(takeFriendActivityMapTarget(), { id: 'note-1', mapCenter: [127, 37], friendName: '남김' });
+  assert.equal(takeFriendActivityMapTarget(), null);
+
+  queueFriendActivityMapTarget(activity);
+  respond = ({ path }) => path.endsWith('/logout') ? ok({ loggedOut: true }) : ok({ ...tokens, accessToken: 'other' });
+  await session.signOut();
+  await session.signIn('other@example.test', 'Pass123!');
+  assert.equal(takeFriendActivityMapTarget(), null);
+});
+
+test('an overlapping activity is confirmed by its exact note ID in the friends map', async () => {
+  const { confirmFriendActivityNote } = require('../src/api/map-notes.ts');
+  const location = { latitude: 37.123456, longitude: 127.654321 };
+  const note = { ...location, noteId: 'target', isMine: false, accessStatus: 'LOCATION_REQUIRED', distanceMeters: null };
+  const other = { ...note, noteId: 'overlapping-note' };
+
+  respond = ({ query }) => {
+    const page = Number(query.get('page'));
+    return ok({ notes: page === 0 ? [other] : [note], page, size: 500, hasNext: page === 0 });
+  };
+  assert.equal(await confirmFriendActivityNote(note.noteId, location, () => true), true);
+  assert.deepEqual(calls.map(({ query }) => query.get('page')), ['0', '1']);
+  assert.ok(calls.every(({ path, query, headers }) => path === '/api/v1/notes'
+    && query.get('filter') === 'FRIENDS' && headers.Authorization === 'Bearer access'
+    && query.get('minLatitude') === String(location.latitude) && query.get('maxLatitude') === String(location.latitude)
+    && query.get('minLongitude') === String(location.longitude) && query.get('maxLongitude') === String(location.longitude)
+    && !query.has('latitude') && !query.has('longitude')));
+
+  respond = () => ok({ notes: [other], page: 0, size: 500, hasNext: false });
+  assert.equal(await confirmFriendActivityNote(note.noteId, location, () => true), false);
+
+  let current = true;
+  respond = () => {
+    current = false;
+    return ok({ notes: [note], page: 0, size: 500, hasNext: false });
+  };
+  assert.equal(await confirmFriendActivityNote(note.noteId, location, () => current), false);
 });
 
 test('a failed feed revalidation keeps only the confirmed pages and retries the missing page', async () => {

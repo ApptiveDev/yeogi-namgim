@@ -1,10 +1,11 @@
 import { useState, type RefObject } from 'react';
-import type { NativeSyntheticEvent } from 'react-native';
+import { Text, View, type NativeSyntheticEvent } from 'react-native';
 import { Camera, GeoJSONSource, Images, Layer, Map, Marker, type CameraRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 
 import { NoteMapLayer } from '@/components/notes/NoteMapLayer';
 import { NoteSelectionHighlight } from '@/components/notes/NoteSelectionHighlight';
-import { DEFAULT_MAP_VIEW } from '@/constants/home-map';
+import { DEFAULT_MAP_VIEW, getNoteHighlightSizes, NEARBY_SHEET_DIM_OPACITY } from '@/constants/home-map';
+import { UI_MOTION } from '@/constants/ui-motion';
 import type { useHomeMap } from '@/hooks/use-home-map';
 import { styles } from '@/styles/home.styles';
 import { localizedMapStyle } from '@/styles/map-style';
@@ -17,16 +18,18 @@ const USER_LOCATION_IMAGES = {
 
 type Props = {
   map: ReturnType<typeof useHomeMap>;
+  dimNearby: boolean;
   initialCenter: [number, number];
   cameraRef: RefObject<CameraRef | null>;
   onComposeCameraIdle: (event: NativeSyntheticEvent<ViewStateChangeEvent>) => void;
 };
 
-export function HomeMap({ map, initialCenter, cameraRef, onComposeCameraIdle }: Props) {
+export function HomeMap({ map, dimNearby, initialCenter, cameraRef, onComposeCameraIdle }: Props) {
   const {
     mapRef, setIsMapReady, userPoint, userCircle, mapClusters, viewportBounds, reduceMotion,
     handleRegionWillChange, handleRegionDidChange, updateMapBounds,
   } = map;
+  const markerHighlight = dimNearby ? map.nearbyMarkerHighlight : map.markerHighlight;
   // Start at the resolved location, so an earlier default viewport cannot dismiss the cover.
   const [initialViewState] = useState(() => ({
     ...DEFAULT_MAP_VIEW,
@@ -125,9 +128,27 @@ export function HomeMap({ map, initialCenter, cameraRef, onComposeCameraIdle }: 
           afterId={userPoint ? 'user-location-marker' : userCircle ? 'user-radius-outline' : BASE_MAP_TOP_LAYER}
           onPointPress={(point, loadClusters) => { void map.handleNotePointPress(point, loadClusters); }}
         />
-        {map.selectedMapPoint?.isInside && (
-          <Marker id="selected-note-highlight" lngLat={map.selectedMapPoint.point.center} pointerEvents="none">
-            <NoteSelectionHighlight key={map.selectedMapPoint.key} point={map.selectedMapPoint.point} isInside />
+        <Layer id="nearby-notes-dim" type="background" paint={{
+          'background-color': '#000000',
+          'background-opacity': dimNearby ? NEARBY_SHEET_DIM_OPACITY : 0,
+          'background-opacity-transition': { duration: reduceMotion ? 0 : (dimNearby ? UI_MOTION.popup.enter : UI_MOTION.popup.exit) },
+        }} />
+        {markerHighlight && (
+          <Marker id="selected-note-highlight" lngLat={markerHighlight.point.center}
+            pointerEvents={markerHighlight.friendName !== undefined ? 'auto' : 'none'}
+            onPress={markerHighlight.friendName !== undefined ? (event) => {
+              event.stopPropagation();
+              void map.handleNotePointPress(markerHighlight.point);
+            } : undefined}>
+            <NoteSelectionHighlight key={markerHighlight.key} point={markerHighlight.point} isInside={markerHighlight.isInside} />
+          </Marker>
+        )}
+        {markerHighlight?.friendName && (
+          <Marker id="selected-friend-note-label" lngLat={markerHighlight.point.center} anchor="bottom" pointerEvents="none"
+            offset={[0, -getNoteHighlightSizes(markerHighlight.point.count, markerHighlight.isInside).backgroundSize / 2 - 6]}>
+            <View collapsable={false} style={styles.friendNoteLabel}>
+              <Text style={styles.friendNoteLabelText}>{`${markerHighlight.friendName}의 쪽지`}</Text>
+            </View>
           </Marker>
         )}
       </Map>

@@ -1,5 +1,5 @@
 import { useFonts } from 'expo-font';
-import { router, Stack, useLocalSearchParams, usePathname } from 'expo-router';
+import { router, Stack, useIsFocused, useLocalSearchParams, usePathname } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +17,7 @@ import { useHomeMap } from '@/hooks/use-home-map';
 import { useNoteCompose } from '@/hooks/use-note-compose';
 import { useVisibilityMotion } from '@/hooks/use-ui-motion';
 import { useUserLocation } from '@/hooks/use-user-location';
+import { takeFriendActivityMapTarget } from '@/state/friend-pages';
 import { subscribeNoteDetailOpened } from '@/state/note-detail-transition';
 import { styles } from '@/styles/home.styles';
 
@@ -28,12 +29,14 @@ export default function HomeScreen() {
 }
 
 function HomeContent({ onRetry }: { onRetry: () => void }) {
+  const focused = useIsFocused();
   const isReadingNote = usePathname().startsWith('/note/');
   const { compose } = useLocalSearchParams<{ compose?: string }>();
   const [startup, setStartup] = useState<StartupStatus>('loading');
   const homeReady = startup === 'ready';
   const startupError = typeof startup === 'object' ? startup.error : null;
   const [notesRefreshKey, setNotesRefreshKey] = useState(0);
+  const [nearbyBackdropKey, setNearbyBackdropKey] = useState<number | null>(null);
   const [detailBackdropKey, setDetailBackdropKey] = useState<number | null>(null);
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -64,6 +67,7 @@ function HomeContent({ onRetry }: { onRetry: () => void }) {
     isFollowingUser, setIsFollowingUser, cameraRef, resumeFollowingAfterClose,
     notesRefreshKey, getNearbySheetHeight,
   });
+  const dimNearby = !isReadingNote && nearbyBackdropKey === map.nearbyNotes?.key;
   const showDetailBackdrop = detailBackdropKey === map.nearbyNotes?.key && (Platform.OS !== 'web' || !isReadingNote);
   const detailBackdrop = useVisibilityMotion(showDetailBackdrop ? detailBackdropKey : null,
     { enter: 220, exit: isReadingNote ? 120 : 0 });
@@ -87,6 +91,15 @@ function HomeContent({ onRetry }: { onRetry: () => void }) {
     if (homeReady && compose === 'true') openRequestedCompose();
   }, [homeReady, compose]);
 
+  const openRequestedActivity = useEffectEvent(() => {
+    const target = takeFriendActivityMapTarget();
+    if (target) map.focusFriendActivity(target);
+  });
+
+  useEffect(() => {
+    if (homeReady && focused && !isComposeOpen) openRequestedActivity();
+  }, [homeReady, focused, isComposeOpen]);
+
   useEffect(() => {
     if (startup !== 'loading' || locationStatus === 'permission') return;
     const timer = setTimeout(() => {
@@ -104,6 +117,7 @@ function HomeContent({ onRetry }: { onRetry: () => void }) {
       <View collapsable={false} style={styles.container} pointerEvents={homeReady && !isReadingNote && !isComposeOpening ? 'auto' : 'none'} accessibilityElementsHidden={!homeReady || isReadingNote} importantForAccessibility={homeReady && !isReadingNote ? 'auto' : 'no-hide-descendants'}>
       {userCoordinates && <HomeMap
         map={map}
+        dimNearby={dimNearby}
         initialCenter={[userCoordinates.longitude, userCoordinates.latitude]}
         cameraRef={cameraRef}
         onComposeCameraIdle={onComposeCameraIdle}
@@ -111,6 +125,7 @@ function HomeContent({ onRetry }: { onRetry: () => void }) {
       <View style={[StyleSheet.absoluteFill, isReadingNote && { opacity: 0 }]} pointerEvents={isReadingNote ? 'none' : 'box-none'}>
       <MapSelector
         isComposeOpen={isComposeOpen}
+        dimNearby={dimNearby}
         selected={map.filter}
         onSelect={map.selectFilter}
         fontsLoaded={fontsLoaded}
@@ -159,9 +174,9 @@ function HomeContent({ onRetry }: { onRetry: () => void }) {
         />
       )}
       <NoteLockedDialog selection={map.selectedMapPoint} onClose={map.clearMapSelection} />
-      <NearbyNotesSheet list={map.nearbyNotes} filter={map.filter} height={getNearbySheetHeight(map.nearbyNotes?.pointCount ?? 0)}
+      <NearbyNotesSheet list={map.nearbyNotes} filter={map.filter} height={getNearbySheetHeight(map.nearbyNotes?.point.count ?? 0)}
         onClose={map.dismissNearbyNotes} onLoadMore={map.loadMoreNearbyNotes}
-        onOpen={map.openNoteDetail} onDetailBackdropChange={setDetailBackdropKey} />
+        onOpen={map.openNoteDetail} onBackdropChange={setNearbyBackdropKey} onDetailBackdropChange={setDetailBackdropKey} />
       </View>
       {detailBackdrop.content !== null && (
         <Animated.View pointerEvents="none"

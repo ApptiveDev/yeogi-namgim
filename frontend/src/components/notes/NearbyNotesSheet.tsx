@@ -1,7 +1,6 @@
-import { BottomSheet, BottomSheetView } from '@expo/ui/community/bottom-sheet';
 import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,6 +11,8 @@ import type { NearbyNoteList } from '@/hooks/use-home-map';
 import { useMotionPreference } from '@/hooks/use-motion-preference';
 import { formatDistance } from '@/utils/distance';
 import { ComposeIcon } from './ComposeIcon';
+import { NearbySheetSurface } from './NearbySheetSurface';
+import type { NearbySheetPresentation } from './NearbySheetSurface.types';
 import { SingleNotePreview } from './SingleNotePreview';
 
 const PAPER_THUMBS = [
@@ -30,6 +31,7 @@ type SheetProps = {
   onClose: (key: number) => void;
   onLoadMore: () => void;
   onOpen: (key: number, noteId: string) => boolean;
+  onBackdropChange: (key: number | null) => void;
   onDetailBackdropChange: (key: number | null) => void;
 };
 
@@ -62,17 +64,18 @@ export function NearbyNotesSheet({ list, onClose, ...props }: SheetProps & { lis
   return <NearbyNotesModal key={list.key} list={list} onClose={onClose} {...props} />;
 }
 
-function NearbyNotesModal({ list, filter, height, onClose, onLoadMore, onOpen, onDetailBackdropChange }: SheetProps & { list: NearbyNoteList }) {
-  const sheet = useRef<BottomSheet>(null);
+function NearbyNotesModal({ list, filter, height, onClose, onLoadMore, onOpen, onBackdropChange, onDetailBackdropChange }: SheetProps & { list: NearbyNoteList }) {
   const pendingNote = useRef<{ id: string; scrollY: number } | null>(null);
   const closing = useRef(false);
+  const dismissed = useRef(false);
   const returnToList = useRef(false);
   const scrollY = useRef(0);
+  const [presentation, setPresentation] = useState<NearbySheetPresentation>('open');
   const [contentOffset, setContentOffset] = useState({ x: 0, y: 0 });
   const [initialNeighborhood, setInitialNeighborhood] = useState<string | null>();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const isSinglePoint = list.pointCount === 1;
+  const isSinglePoint = list.point.count === 1;
   const singleNote = list.status === 'ready' && isSinglePoint ? list.notes[0] : undefined;
   if (filter === 'ALL' && !isSinglePoint && list.status === 'ready' && initialNeighborhood === undefined) {
     const neighborhood = list.notes.slice(0, NEIGHBORHOOD_SEARCH_LIMIT)
@@ -80,27 +83,34 @@ function NearbyNotesModal({ list, filter, height, onClose, onLoadMore, onOpen, o
       .find(Boolean);
     setInitialNeighborhood(neighborhood ?? null);
   }
-  // Material 3 uses a half-screen anchor for partial expansion. Size the content instead
-  // so Android has one open position, as on iOS, and leaves the selected point above it.
-  const snapPoints = useMemo(() => Platform.OS === 'android' ? undefined : [height], [height]);
+  const showMapBackdrop = presentation !== 'closed' && Platform.OS !== 'web';
+  useLayoutEffect(() => {
+    if (!showMapBackdrop) return;
+    onBackdropChange(list.key);
+    return () => onBackdropChange(null);
+  }, [list.key, onBackdropChange, showMapBackdrop]);
 
   useFocusEffect(useCallback(() => {
     if (!returnToList.current) return;
     returnToList.current = false;
     closing.current = false;
+    dismissed.current = false;
     onDetailBackdropChange(null);
-    sheet.current?.present();
+    setPresentation('open');
   }, [onDetailBackdropChange]));
 
   function close(noteId: string | null = null) {
-    if (closing.current || !sheet.current) return;
+    if (closing.current || dismissed.current) return;
     closing.current = true;
     pendingNote.current = noteId === null ? null : { id: noteId, scrollY: scrollY.current };
     if (noteId !== null) onDetailBackdropChange(list.key);
-    sheet.current.close();
+    setPresentation('closing');
   }
 
   function handleDismiss() {
+    if (dismissed.current) return;
+    dismissed.current = true;
+    setPresentation('closed');
     const note = pendingNote.current;
     pendingNote.current = null;
     // The detail route presents a modal too. Wait for the native sheet to be fully dismissed.
@@ -113,17 +123,11 @@ function NearbyNotesModal({ list, filter, height, onClose, onLoadMore, onOpen, o
     onClose(list.key);
   }
 
-  return (
-    <BottomSheet ref={sheet} snapPoints={snapPoints} enablePanDownToClose onDismiss={handleDismiss}
-      backgroundStyle={isSinglePoint ? s.transparentBackground : s.background} handleComponent={null}>
-      <BottomSheetView style={[
-        s.body,
-        Platform.OS === 'android' && {
-          width: Math.min(width, ANDROID_SHEET_MAX_WIDTH),
-          height: Math.max(1, height - insets.bottom),
-        },
-        Platform.OS === 'web' && { height },
-      ]}>
+  const content = (
+      <View style={Platform.OS === 'android' ? {
+        width: Math.min(width, ANDROID_SHEET_MAX_WIDTH),
+        height: Math.max(1, height - insets.bottom),
+      } : [s.body, Platform.OS === 'web' && { height }]}>
         {isSinglePoint && <View pointerEvents="none" style={[s.background, s.singlePanel]} />}
         {singleNote && <Image source={require('../../../assets/images/stickers/sparkle.png')} style={s.singleStar}
           contentFit="contain" accessible={false} pointerEvents="none" />}
@@ -203,16 +207,28 @@ function NearbyNotesModal({ list, filter, height, onClose, onLoadMore, onOpen, o
             />
           )}
         </View>
-      </BottomSheetView>
-    </BottomSheet>
+      </View>
+  );
+
+  return (
+    <>
+      {showMapBackdrop && Platform.OS === 'ios' && (
+        <Pressable style={s.mapTouchShield} onPress={() => close()}
+          accessibilityRole="button" accessibilityLabel={isSinglePoint ? '쪽지 미리보기 닫기' : '쪽지 목록 닫기'} />
+      )}
+      <NearbySheetSurface presentation={presentation} height={height} onDismiss={handleDismiss}
+        backgroundColor={isSinglePoint ? 'transparent' : s.background.backgroundColor}>
+        {content}
+      </NearbySheetSurface>
+    </>
   );
 }
 
 function Separator() { return <View style={s.separator} />; }
 
 const s = StyleSheet.create({
+  mapTouchShield: { ...StyleSheet.absoluteFill, zIndex: 21 },
   background: { backgroundColor: '#F7F7F5' },
-  transparentBackground: { backgroundColor: 'transparent' },
   singlePanel: { ...StyleSheet.absoluteFill, top: SINGLE_NOTE_SHEET_TOP_SPACE, borderTopLeftRadius: 30, borderTopRightRadius: 30 },
   singleStar: { position: 'absolute', top: 0, right: 20, width: 96, height: 96, transform: [{ rotate: '14deg' }] },
   singleContent: { marginTop: SINGLE_NOTE_SHEET_TOP_SPACE },
