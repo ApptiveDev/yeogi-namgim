@@ -1,5 +1,5 @@
 import { apiRequest } from './client';
-import type { BookmarkStateResponse, NoteLocationInput, NoteOpenResponse } from './types';
+import type { BookmarkStateResponse, NoteDeleteResponse, NoteLocationInput, NoteOpenResponse } from './types';
 
 const nullableString = (value: unknown) => value === null || typeof value === 'string';
 
@@ -27,6 +27,16 @@ export async function changeBookmark(noteId: string, save: boolean, location: No
   if (result?.noteId !== noteId || result.isSaved !== save
     || (save ? typeof result.savedAt !== 'string' || !Number.isFinite(Date.parse(result.savedAt)) : result.savedAt !== null)) {
     throw new Error('저장 상태를 확인하지 못했어요. 다시 시도해 주세요.');
+  }
+  return result;
+}
+
+export async function deleteNote(noteId: string, token: string): Promise<NoteDeleteResponse> {
+  const result = await apiRequest<NoteDeleteResponse>(`/api/v1/notes/${encodeURIComponent(noteId)}`, {
+    method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
+  });
+  if (result?.noteId !== noteId || result.deleted !== true) {
+    throw new Error('쪽지 삭제 결과를 확인하지 못했어요. 목록을 다시 확인해 주세요.');
   }
   return result;
 }
