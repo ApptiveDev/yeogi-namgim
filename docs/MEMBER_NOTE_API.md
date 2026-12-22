@@ -153,5 +153,6 @@ PostgreSQL·PostGIS DB와 환경변수를 준비한 `backend/`에서 실행한�
 
 - `POST /api/v1/notes`는 고정 태그 6개 중 하나를 받는다. 기존 쪽지는 임의로 분류하지 않는다.
 - 작성자 전용 `DELETE /api/v1/notes/{noteId}`는 성공 시 삭제한 `noteId`와 `deleted: true`를 반환한다. 타인 쪽지와 존재하지 않는 쪽지는 모두 `404 RESOURCE_NOT_FOUND`로 처리한다.
+- 프론트는 상세의 `isMine`이 `true`인 경우에만 삭제하기 버튼을 표시한다. 확인 팝업에서 삭제를 확정한 경우에만 API를 요청하며, 성공 후 상세를 닫고 지도 및 보관함을 갱신한다. 요청 실패 시 상세와 확인 팝업을 유지한다.
 - 삭제 시 저장·읽음 관계는 외래 키로 연쇄 정리한다. 작성자 보관함과 모든 사용자의 관련 조회에서도 원본이 사라진다.
 - 상세의 그날/지도 이동 분류는 기존 `isMine/isSaved/visibility/createdAt`을 재사용하며 신규 백엔드 API를 만들지 않는다.

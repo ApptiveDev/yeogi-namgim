@@ -3,6 +3,7 @@ import { getAuthState, getMemberSessionKey, runMemberRequest } from '../auth/mem
 import { ARCHIVE_PAGE_SIZE, archiveDates, loadArchivePage, type ArchivePosition, type ArchiveSelection } from '../data/archive';
 import type { StorageNote } from '../types/storage';
 import { seoulDateKey } from '../utils/storage-calendar';
+import { subscribeNoteDeletions } from './note-deletions';
 
 type Snapshot = {
   calendar: ArchiveCalendar | null;
@@ -114,6 +115,14 @@ export function createArchiveStore(owner: number | null, selection: ArchiveSelec
     loadMore: () => load(false),
     retry: () => load(retryRefresh),
     invalidate() { stale = true; pending = null; },
+    removeDeletedNote(noteId: string, month: string) {
+      if (selection.month !== month) return;
+      stale = true;
+      pending = null;
+      retryRefresh = true;
+      update({ calendar: null, notes: snapshot.notes.filter((note) => note.id !== noteId), next: null,
+        loading: !snapshot.hasLoaded, refreshing: false, error: null });
+    },
   };
 }
 
@@ -166,10 +175,21 @@ export function createArchiveCache(owner: number | null) {
       requests.clear();
       stores.forEach((store) => store.invalidate());
     },
+    removeDeletedNote(noteId: string, month: string) {
+      requests.delete(month);
+      stores.forEach((store) => store.removeDeletedNote(noteId, month));
+      if (calendars.delete(month)) listeners.forEach((listener) => listener());
+    },
   };
 }
 
 let activeCache: { owner: number | null; cache: ReturnType<typeof createArchiveCache> } | null = null;
+
+subscribeNoteDeletions(({ owner, noteId, createdAt }) => {
+  if (activeCache?.owner === owner && owner === getMemberSessionKey()) {
+    activeCache.cache.removeDeletedNote(noteId, seoulDateKey(new Date(createdAt)).slice(0, 7));
+  }
+});
 
 // Keep the visible values across screen visits and date changes. The screen
 // invalidates on focus and silently revalidates this login's cached pages.

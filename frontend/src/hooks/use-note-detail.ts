@@ -7,7 +7,7 @@ import { changeBookmark } from '@/api/note-detail';
 import type { MapNoteLocation, NoteOpenResponse } from '@/api/types';
 import { getMemberSessionKey, runMemberRequest } from '@/auth/member-session';
 import { showToast } from '@/components/ui/toast';
-import { loadNoteDetail } from '@/data/note-detail';
+import { deleteNoteDetail, loadNoteDetail } from '@/data/note-detail';
 import { publishBookmarkChange } from '@/state/note-bookmarks';
 
 function requireLocation(latitude?: number, longitude?: number): MapNoteLocation {
@@ -28,23 +28,27 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : '쪽지를 불러오지 못했어요. 다시 시도해 주세요.';
 }
 
-type State = { id: string; owner: number; note: NoteOpenResponse | null; loading: boolean; saving: boolean };
+type State = { id: string; owner: number; note: NoteOpenResponse | null; loading: boolean; saving: boolean; deleting: boolean; deleteError: string | null };
+
+function initialState(id: string, owner: number): State {
+  return { id, owner, note: null, loading: true, saving: false, deleting: false, deleteError: null };
+}
 
 export function useNoteDetail(noteId: string, skipLocation = false, latitude?: number, longitude?: number) {
   const generation = useRef(0);
   const focused = useRef(false);
   const busy = useRef(false);
   const owner = getMemberSessionKey();
-  const [state, setState] = useState<State>({ id: noteId, owner, note: null, loading: true, saving: false });
+  const [state, setState] = useState<State>(initialState(noteId, owner));
   const load = useCallback(async () => {
     const current = ++generation.current;
     busy.current = false;
     const active = () => focused.current && generation.current === current && owner === getMemberSessionKey();
-    setState({ id: noteId, owner, note: null, loading: true, saving: false });
+    setState(initialState(noteId, owner));
     try {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(noteId)) throw new Error('올바른 쪽지 주소가 아니에요.');
       const note = await loadNoteDetail(noteId, skipLocation ? null : requireLocation(latitude, longitude), active);
-      if (active() && note) setState({ id: noteId, owner, note, loading: false, saving: false });
+      if (active() && note) setState({ ...initialState(noteId, owner), note, loading: false });
     } catch (error) {
       if (active()) {
         setState((previous) => ({ ...previous, loading: false }));
@@ -96,6 +100,29 @@ export function useNoteDetail(noteId: string, skipLocation = false, latitude?: n
     }
   }
 
-  return { ...(state.id === noteId && state.owner === owner ? state : { note: null, loading: true, saving: false }),
-    toggleSaved: () => { void toggleSaved(); } };
+  async function deleteOwnNote() {
+    if (!focused.current || busy.current || !state.note?.isMine || state.id !== noteId
+      || state.owner !== getMemberSessionKey()) return false;
+    busy.current = true;
+    const current = generation.current;
+    const active = () => focused.current && current === generation.current && owner === getMemberSessionKey();
+    setState((previous) => ({ ...previous, deleting: true, deleteError: null }));
+    try {
+      await deleteNoteDetail(noteId, state.note.createdAt);
+      if (!active()) return false;
+      setState((previous) => ({ ...previous, note: null }));
+      showToast('쪽지를 삭제했어요.', 'success');
+      return true;
+    } catch (error) {
+      if (active()) setState((previous) => ({ ...previous, deleteError: message(error) }));
+      return false;
+    } finally {
+      if (current === generation.current) busy.current = false;
+      if (active()) setState((previous) => ({ ...previous, deleting: false }));
+    }
+  }
+
+  return { ...(state.id === noteId && state.owner === owner ? state : initialState(noteId, owner)),
+    toggleSaved: () => { void toggleSaved(); }, deleteOwnNote,
+    clearDeleteError: () => setState((previous) => ({ ...previous, deleteError: null })) };
 }

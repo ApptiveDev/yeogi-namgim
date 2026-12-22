@@ -15,6 +15,7 @@ import { useMotionPreference } from '@/hooks/use-motion-preference';
 import { useNoteMarkers } from '@/hooks/use-note-markers';
 import { subscribeBookmarkChanges } from '@/state/note-bookmarks';
 import { subscribeNoteReads } from '@/state/note-reads';
+import { subscribeNoteDeletions } from '@/state/note-deletions';
 import type { FriendActivityMapTarget } from '@/types/friends';
 import { getDistanceMeters } from '@/utils/distance';
 import { createLocationCircle } from '@/utils/location-circle';
@@ -271,6 +272,10 @@ export function useHomeMap({
     setNearby((previous) => previous?.key === request.key
       ? { ...previous, notes: nearbyPreviews(request) } : previous);
   }), []);
+
+  useEffect(() => subscribeNoteDeletions(({ owner }) => {
+    if (owner === getMemberSessionKey()) clearMapSelection();
+  }), [clearMapSelection]);
 
   const showListCamera = (request: NearbyRequest) => {
     if (listAnchor.current || !cameraRef.current) return;
