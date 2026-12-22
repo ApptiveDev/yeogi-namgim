@@ -6,11 +6,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { NoteCreateRequest } from '@/api/types';
+import { NoteTagPicker } from '@/components/notes/NoteTagPicker';
 import { NoteVisibilityPicker } from '@/components/notes/NoteVisibilityPicker';
+import { NOTE_CONTENT_LIMIT, type NoteDraft } from '@/utils/note-compose';
 
-export interface NoteDraft { content: string; visibility: NoteCreateRequest['visibility'] }
-export const INITIAL_NOTE_DRAFT: NoteDraft = { content: '', visibility: 'PUBLIC' };
 // Repeat at whole 18px cells so the exported grid joins without gaps.
 const GRID_TILE_WIDTH = 324;
 const GRID_TILE_HEIGHT = 378;
@@ -56,7 +55,8 @@ export function NoteComposeSheet({
   const placeChanged = confirmedPlaceName !== null && placeName !== confirmedPlaceName;
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [paperSize, setPaperSize] = useState({ width: 0, height: 0 });
-  const canSubmit = locationReady && Boolean(draft.content.trim()) && !isSubmitting;
+  const hasContent = Boolean(draft.content.trim());
+  const canSubmit = locationReady && hasContent && Boolean(draft.tag) && !isSubmitting;
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
     const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
@@ -74,12 +74,17 @@ export function NoteComposeSheet({
           <Pressable onPress={onClose} disabled={isSubmitting} accessibilityRole="button" accessibilityLabel="작성 화면 닫기" accessibilityState={{ disabled: isSubmitting }} style={s.close}>
             <Image source={A.close} style={s.icon20} contentFit="contain" />
           </Pressable>
+          {hasContent && !draft.tag && (
+            <Text accessibilityLiveRegion="polite" style={s.tagHint}>태그를 선택해 주세요</Text>
+          )}
           <Pressable onPress={() => onSubmit(draft)} disabled={!canSubmit} accessibilityRole="button" accessibilityLabel="쪽지 남기기" accessibilityState={{ disabled: !canSubmit, busy: isSubmitting }} style={[s.submit, !canSubmit && s.disabled]}>
             {isSubmitting ? <ActivityIndicator color="#0E0E0E" /> : <><Text style={s.submitText}>남기기</Text><Image source={A.arrow} style={s.icon16} contentFit="contain" /></>}
           </Pressable>
         </View>
         <NoteVisibilityPicker value={draft.visibility} disabled={isSubmitting}
           onChange={(visibility) => onChange((previous) => ({ ...previous, visibility }))} />
+        <NoteTagPicker value={draft.tag} disabled={isSubmitting}
+          onChange={(tag) => onChange((previous) => ({ ...previous, tag }))} />
         <View style={s.paperArea}>
           <View style={s.paper}>
             <View pointerEvents="none" style={s.grid} onLayout={(event) => setPaperSize(event.nativeEvent.layout)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -90,9 +95,9 @@ export function NoteComposeSheet({
                   </View>))}
             </View>
             <TextInput accessibilityLabel="쪽지 내용" value={draft.content} onChangeText={(content) => onChange((previous) => ({ ...previous, content }))}
-              placeholder="이 장소에 남길 이야기를 적어주세요." placeholderTextColor="#8C8577" multiline scrollEnabled maxLength={500}
+              placeholder="이 장소에 남길 이야기를 적어주세요." placeholderTextColor="#8C8577" multiline scrollEnabled maxLength={NOTE_CONTENT_LIMIT}
               editable={!isSubmitting} textAlignVertical="top" selectionColor="#D6F65A" style={s.input} />
-            <Text style={s.count}>{draft.content.length} / 500</Text>
+            <Text style={s.count}>{draft.content.length} / {NOTE_CONTENT_LIMIT}</Text>
           </View>
           <View pointerEvents="none" style={s.tape} />
         </View>
@@ -132,11 +137,12 @@ const s = StyleSheet.create({
   content: { flex: 1, paddingHorizontal: 24 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 44 },
   close: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(44,44,46,0.85)', alignItems: 'center', justifyContent: 'center' },
+  tagHint: { flexShrink: 1, marginHorizontal: 8, fontFamily: 'NotoSansKR-Medium', fontSize: 12, color: '#D6F65A', textAlign: 'center' },
   submit: { minWidth: 91, height: 40, borderRadius: 24, backgroundColor: '#D6F65A', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 14 },
   submitText: { fontFamily: 'NotoSansKR-Bold', fontSize: 15, color: '#0E0E0E' },
   disabled: { opacity: 0.5 },
   icon16: { width: 16, height: 16 }, icon20: { width: 20, height: 20 }, icon24: { width: 24, height: 24 },
-  paperArea: { flex: 1, minHeight: 80, marginTop: 12, marginBottom: 20, marginHorizontal: 8 },
+  paperArea: { flex: 1, minHeight: 80, marginTop: 6, marginBottom: 20, marginHorizontal: 8 },
   paper: { flex: 1, backgroundColor: '#EEE6D3', transformOrigin: 'center top', transform: [{ rotate: '1.5deg' }], shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.5, shadowRadius: 9, elevation: 8 },
   grid: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
   gridTile: { position: 'absolute', width: GRID_TILE_WIDTH, height: GRID_TILE_HEIGHT, overflow: 'hidden' },

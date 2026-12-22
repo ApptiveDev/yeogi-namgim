@@ -78,11 +78,14 @@ export type MapNotePreview = {
   authorNickname: string | null;
 };
 
+export type NoteTag = 'RESTAURANT' | 'CAFE' | 'MEMORY' | 'WORRY' | 'TOUCHED' | 'DAILY';
+
 export type NoteCreateRequest = {
   content: string;
   latitude: number;
   longitude: number;
   visibility: 'PUBLIC' | 'FRIENDS' | 'PRIVATE';
+  tag: NoteTag;
   placeName?: string;
   neighborhood?: string;
 };

@@ -58,13 +58,26 @@
 
 비회원 작성은 종료했다. 기존 비회원 토큰을 보내면 `401 UNAUTHORIZED`를 반환한다.
 
-태그는 새 Flyway 마이그레이션 V15에서 nullable 컬럼으로 추가한다. 기존 회원·비회원 쪽지는 태그 없이 유지하고 임의 값을 채우지 않는다. 화면 문구와 이모지는 프론트가 코드에 매핑한다. 관련 작업은 [#159](https://github.com/ApptiveDev/yeogi-namgim/issues/159)이며 병합 전까지는 `main`의 완료 기능으로 표시하지 않는다.
+태그 저장은 [#161](https://github.com/ApptiveDev/yeogi-namgim/pull/161)에서 구현했다. Flyway V15의 `tag` 컬럼은 기존 회원·비회원 쪽지를 보존하기 위해 null을 허용한다. 새 쪽지는 공개 범위와 관계없이 태그 하나가 필요하다.
+
+### 작성 화면의 태그 선택
+
+작성 화면의 [태그 선택 행](../frontend/src/components/notes/NoteTagPicker.tsx)은 공개 범위와 용지 사이에 있다. 기본 선택은 없으며 다른 태그를 누르면 기존 선택을 바꾼다. [프론트 연동 #168](https://github.com/ApptiveDev/yeogi-namgim/issues/168)에서는 아래 코드 하나를 `tag`로 보낸다. 공개 지도 조회용 복수 필드 `tags`와 구분한다.
+
+| 화면 | 작성 요청 |
+| --- | --- |
+| # 일상 | `DAILY` |
+| # 맛집 | `RESTAURANT` |
+| # 카페 | `CAFE` |
+| # 추억 | `MEMORY` |
+| # 고민 | `WORRY` |
+| # 감동 | `TOUCHED` |
+
+본문을 입력하고 태그를 선택한 뒤 위치가 확인되면 남길 수 있다. 저장 중에는 태그를 바꿀 수 없다. 저장 실패나 작성 창을 닫았다가 다시 열 때는 본문과 태그를 유지한다. 저장에 성공하면 본문과 태그를 비우고 공개 범위는 유지한다.
 
 ## 2. 기존 지도·주소 조회와 연결
 
-현재 지도 렌더러는 MapLibre이며, 작성 화면은 `frontend/src/app/index.tsx`의 `Location.reverseGeocodeAsync(coords)`로 주소를 조회해 화면에 표시한다. 서버에서 별도의 지도 업체 API를 중복 호출하지 않고 이 조회 결과를 작성 요청에 담는 구조다.
-
-프론트 연동 시에는 작성에 사용할 **같은 좌표의 주소 조회 결과**를 아래처럼 전달한다. 현재 프론트는 주소를 화면에만 표시하고 작성 요청에는 좌표와 본문만 전송하므로, 실제 필드 전달과 회원 인증 연결은 프론트 후속 작업이다.
+작성 화면은 [useNoteCompose](../frontend/src/hooks/use-note-compose.ts)에서 `Location.reverseGeocodeAsync(coords)`로 작성 좌표의 주소를 조회한다. [작성 요청](../frontend/src/utils/note-compose.ts)에 아래 필드를 담아 회원 Access Token으로 전송한다.
 
 | 기존 조회 결과 | 작성 API |
 | --- | --- |
@@ -136,11 +149,9 @@ PostgreSQL·PostGIS DB와 환경변수를 준비한 `backend/`에서 실행한�
 
 회원 작성자·서버 시각, 전체 공개 범위, 선택 장소 정보, 잘못된 입력·토큰·로그아웃, 내 쪽지 격리·페이지 정렬, 위치 없는 내 쪽지 열람, 비회원 지도·열람·알림·푸시 노출 차단과 DB 작성자 제약을 검증한다. 실제 모바일 지도에서의 주소 조회·회원 토큰 연결은 프론트 통합 검증 때 확인한다.
 
-## 6. 3차 세미나 후속 작업
+## 6. 3차 세미나의 작성·삭제 정책
 
-고정 태그는 아직 구현 전이며 확정 정책과 구현 순서는 [3차 세미나 백엔드 계획](THIRD_SEMINAR_BACKEND_PLAN.md)을 따른다. 작성자 쪽지 삭제는 `DELETE /api/v1/notes/{noteId}`로 제공한다.
-
-- `POST /api/v1/notes`에 고정된 6개 중 하나인 `tag`를 추가한다. 기존 쪽지는 임의로 분류하지 않는다.
+- `POST /api/v1/notes`는 고정 태그 6개 중 하나를 받는다. 기존 쪽지는 임의로 분류하지 않는다.
 - 작성자 전용 `DELETE /api/v1/notes/{noteId}`는 성공 시 삭제한 `noteId`와 `deleted: true`를 반환한다. 타인 쪽지와 존재하지 않는 쪽지는 모두 `404 RESOURCE_NOT_FOUND`로 처리한다.
 - 삭제 시 저장·읽음 관계는 외래 키로 연쇄 정리한다. 작성자 보관함과 모든 사용자의 관련 조회에서도 원본이 사라진다.
 - 상세의 그날/지도 이동 분류는 기존 `isMine/isSaved/visibility/createdAt`을 재사용하며 신규 백엔드 API를 만들지 않는다.

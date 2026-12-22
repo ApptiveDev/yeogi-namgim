@@ -5,9 +5,9 @@ import type { CameraRef, MapRef, ViewState, ViewStateChangeEvent } from '@maplib
 
 import { createNote } from '@/api/notes';
 import { runMemberRequest } from '@/auth/member-session';
-import { INITIAL_NOTE_DRAFT, type NoteDraft } from '@/components/notes/NoteComposeSheet';
 import { showToast } from '@/components/ui/toast';
 import { CAMERA_RETURN_DURATION, DEFAULT_MAP_VIEW } from '@/constants/home-map';
+import { buildNoteCreateRequest, INITIAL_NOTE_DRAFT, type NoteDraft } from '@/utils/note-compose';
 
 type Options = {
   userCoordinates: Location.LocationObjectCoords | null;
@@ -70,19 +70,15 @@ export function useNoteCompose({
   }, [userCoordinates, composeCoordinates, cameraRef, resumeFollowingAfterCloseRef]);
 
   const submitNote = async (submittedDraft: NoteDraft) => {
-    const content = submittedDraft.content.trim();
-    if (submitting.current || !isComposeOpen || !content || content.length > 500 || !composeCoordinates) return;
+    if (submitting.current || !isComposeOpen) return;
+    const request = buildNoteCreateRequest(submittedDraft, composeCoordinates, placeName, neighborhood);
+    if (!request) return;
     submitting.current = true;
     setIsSubmitting(true);
     Keyboard.dismiss();
     const requestId = composeRequest.current;
     try {
-      await runMemberRequest((token) => createNote({
-        content, latitude: composeCoordinates.latitude, longitude: composeCoordinates.longitude,
-        visibility: submittedDraft.visibility,
-        ...(placeName.trim() && { placeName: placeName.trim() }),
-        ...(neighborhood && { neighborhood }),
-      }, token));
+      await runMemberRequest((token) => createNote(request, token));
       if (requestId !== composeRequest.current) return;
       setDraft({ ...INITIAL_NOTE_DRAFT, visibility: submittedDraft.visibility });
       submitting.current = false;
