@@ -194,6 +194,40 @@ test('re-entering fetches fresh data but an identical response keeps all referen
   assert.equal(calendarUpdates, 0);
 });
 
+test('member note creation sends a single tag for every visibility', async () => {
+  const { buildNoteCreateRequest } = require('../src/utils/note-compose.ts');
+  const { createNote } = require('../src/api/notes.ts');
+  const coords = { latitude: 35, longitude: 129, accuracy: 12 };
+  respond = () => ok({ noteId: note(1).noteId, createdAt: note(1).createdAt }, 201);
+  for (const visibility of ['PUBLIC', 'FRIENDS', 'PRIVATE']) {
+    for (const tag of ['RESTAURANT', 'CAFE', 'MEMORY', 'WORRY', 'TOUCHED', 'DAILY']) {
+      const request = buildNoteCreateRequest({ content: '  쪽지  ', visibility, tag }, coords, '  정문  ', '장전동');
+      await session.runMemberRequest((token) => createNote(request, token));
+      const sent = calls.at(-1);
+      assert.equal(sent.path, '/api/v1/notes');
+      assert.equal(sent.method, 'POST');
+      assert.equal(sent.headers.Authorization, `Bearer ${tokens.accessToken}`);
+      assert.deepEqual(sent.body, {
+        content: '쪽지', latitude: 35, longitude: 129, visibility, tag, placeName: '정문', neighborhood: '장전동',
+      });
+    }
+  }
+});
+
+test('a draft requires an explicit tag, valid content and a confirmed location', () => {
+  const { buildNoteCreateRequest, INITIAL_NOTE_DRAFT } = require('../src/utils/note-compose.ts');
+  const coords = { latitude: 35, longitude: 129 };
+  const draft = { ...INITIAL_NOTE_DRAFT, content: '본문' };
+  assert.equal(buildNoteCreateRequest(draft, coords, '', ''), null);
+  const tagged = { ...draft, tag: 'MEMORY' };
+  assert.equal(buildNoteCreateRequest(tagged, null, '', ''), null);
+  for (const content of ['  ', '가'.repeat(501)]) {
+    assert.equal(buildNoteCreateRequest({ ...tagged, content }, coords, '', ''), null);
+  }
+  const full = { ...tagged, content: '가'.repeat(500) };
+  assert.deepEqual(buildNoteCreateRequest(full, coords, '  ', ''), { ...full, ...coords });
+});
+
 test('a successfully written note appears immediately on the next archive visit', async () => {
   const cache = state.createArchiveCache(session.getMemberSessionKey());
   const store = cache.get(selection);
@@ -202,6 +236,7 @@ test('a successfully written note appears immediately on the next archive visit'
   respond = (request) => {
     if (request.path === '/api/v1/notes' && request.method === 'POST') {
       assert.equal(request.body.content, created.preview);
+      assert.equal(request.body.tag, 'CAFE');
       records.unshift(created);
       return ok({ noteId: created.noteId, createdAt: created.createdAt }, 201);
     }
@@ -213,7 +248,7 @@ test('a successfully written note appears immediately on the next archive visit'
   await store.ensureLoaded();
   const previous = store.getSnapshot();
   const { createNote } = require('../src/api/notes.ts');
-  await session.runMemberRequest((token) => createNote({ content: created.preview, latitude: 35, longitude: 129, visibility: 'PUBLIC' }, token));
+  await session.runMemberRequest((token) => createNote({ content: created.preview, latitude: 35, longitude: 129, visibility: 'PUBLIC', tag: 'CAFE' }, token));
   cache.invalidate();
   await store.ensureLoaded();
   const updated = store.getSnapshot();

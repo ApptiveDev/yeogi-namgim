@@ -128,7 +128,6 @@ function NearbyNotesModal({ list, filter, height, onClose, onLoadMore, onOpen, o
         width: Math.min(width, ANDROID_SHEET_MAX_WIDTH),
         height: Math.max(1, height - insets.bottom),
       } : [s.body, Platform.OS === 'web' && { height }]}>
-        {isSinglePoint && <View pointerEvents="none" style={[s.background, s.singlePanel]} />}
         {singleNote && <Image source={require('../../../assets/images/stickers/sparkle.png')} style={s.singleStar}
           contentFit="contain" accessible={false} pointerEvents="none" />}
         <View style={[s.contentArea, isSinglePoint && s.singleContent]} accessibilityViewIsModal onAccessibilityEscape={() => close()}>
@@ -217,7 +216,7 @@ function NearbyNotesModal({ list, filter, height, onClose, onLoadMore, onOpen, o
           accessibilityRole="button" accessibilityLabel={isSinglePoint ? '쪽지 미리보기 닫기' : '쪽지 목록 닫기'} />
       )}
       <NearbySheetSurface presentation={presentation} height={height} onDismiss={handleDismiss}
-        backgroundColor={isSinglePoint ? 'transparent' : s.background.backgroundColor}>
+        backgroundColor={s.background.backgroundColor}>
         {content}
       </NearbySheetSurface>
     </>
@@ -229,7 +228,6 @@ function Separator() { return <View style={s.separator} />; }
 const s = StyleSheet.create({
   mapTouchShield: { ...StyleSheet.absoluteFill, zIndex: 21 },
   background: { backgroundColor: '#F7F7F5' },
-  singlePanel: { ...StyleSheet.absoluteFill, top: SINGLE_NOTE_SHEET_TOP_SPACE, borderTopLeftRadius: 30, borderTopRightRadius: 30 },
   singleStar: { position: 'absolute', top: 0, right: 20, width: 96, height: 96, transform: [{ rotate: '14deg' }] },
   singleContent: { marginTop: SINGLE_NOTE_SHEET_TOP_SPACE },
   body: { flex: 1 },
