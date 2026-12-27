@@ -109,3 +109,4 @@ export type NoteOpenResponse = {
   isRead: boolean;
 };
 export type BookmarkStateResponse = { noteId: string; isSaved: boolean; savedAt: string | null };
+export type NoteDeleteResponse = { noteId: string; deleted: boolean };

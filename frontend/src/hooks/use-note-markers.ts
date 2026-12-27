@@ -7,6 +7,7 @@ import { loadMapClusters } from '@/api/map-notes';
 import type { MapClusterMarker, MapFilter, MapViewport, NoteTag } from '@/api/types';
 import { getAuthState, getInitialAuthState, getMemberSessionKey, subscribeAuth } from '@/auth/member-session';
 import { MAP_CLUSTER_ZOOM_THRESHOLD, MAP_QUERY_DEBOUNCE_MS, MAP_QUERY_PADDING_RATIO } from '@/constants/home-map';
+import { subscribeNoteDeletions } from '@/state/note-deletions';
 import { containsMapBounds, expandMapBounds } from '@/utils/map-bounds';
 
 type Request = MapViewport & { owner: number; scope: string; refreshKey: number; retryKey: number };
@@ -89,6 +90,14 @@ export function useNoteMarkers(
         || previous.failure && previous.failure.owner !== currentOwner) return { cache: null, failure: null };
       return previous;
     });
+  }), [cancelScheduled]);
+
+  useEffect(() => subscribeNoteDeletions(({ owner }) => {
+    if (owner !== getMemberSessionKey()) return;
+    requestRef.current = null;
+    cancelScheduled();
+    setResult({ cache: null, failure: null });
+    setRetryKey((value) => value + 1);
   }), [cancelScheduled]);
 
   useEffect(() => {

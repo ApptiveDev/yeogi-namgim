@@ -49,7 +49,8 @@ beforeEach(async () => {
     calls.push(request);
     return respond(request);
   };
-  for (const path of ['api/client', 'api/auth', 'api/notes', 'api/archive', 'auth/member-session', 'data/archive', 'state/archive-notes']) {
+  for (const path of ['api/client', 'api/auth', 'api/notes', 'api/archive', 'api/note-detail', 'auth/member-session',
+    'data/archive', 'data/note-detail', 'state/note-deletions', 'state/note-reads', 'state/archive-notes']) {
     delete require.cache[require.resolve(`../src/${path}.ts`)];
   }
   session = require('../src/auth/member-session.ts');
@@ -156,6 +157,57 @@ test('a saved note opened from the archive can be unsaved and saved again using 
   assert.equal(render().saving, false);
   assert.deepEqual(toasts, []);
   blur();
+});
+
+test('only a confirmed delete success removes the note from cached archive pages and reloads the calendar', async () => {
+  const cache = state.getArchiveCache(session.getMemberSessionKey());
+  const store = cache.get(selection);
+  await store.ensureLoaded();
+  const dayStore = cache.get({ ...selection, date: '2026-11-10' });
+  const target = note(1);
+  const { deleteNoteDetail } = require('../src/data/note-detail.ts');
+  const path = `/api/v1/notes/${target.noteId}`;
+  let reply = fail(503);
+  respond = (request) => request.path === path ? reply
+    : request.path.endsWith('/calendar') ? ok({ ...calendar, days: [{ ...calendar.days[0], writtenCount: 0 }] })
+      : page(request, [note(2, 'SAVED')]);
+  await assert.rejects(deleteNoteDetail(target.noteId, target.createdAt));
+  assert.equal(store.getSnapshot().notes.length, 2);
+  reply = ok({ noteId: target.noteId, deleted: false });
+  await assert.rejects(deleteNoteDetail(target.noteId, target.createdAt));
+  assert.equal(dayStore.getSnapshot().notes.length, 2);
+  reply = ok({ noteId: target.noteId, deleted: true });
+  await deleteNoteDetail(target.noteId, target.createdAt);
+  assert.deepEqual(calls.at(-1), { path, method: 'DELETE', query: new URLSearchParams(), headers: { Authorization: 'Bearer access' }, body: null });
+  assert.deepEqual(store.getSnapshot().notes.map((item) => item.id), [note(2).noteId]);
+  assert.deepEqual(dayStore.getSnapshot().notes.map((item) => item.id), [note(2).noteId]);
+  assert.equal(cache.getCalendar(selection.month), null);
+  await store.ensureLoaded();
+  assert.equal(cache.getCalendar(selection.month).days[0].writtenCount, 0);
+  assert.deepEqual(store.getSnapshot().notes.map((item) => item.id), [note(2).noteId]);
+});
+
+test('an older archive request cannot restore a successfully deleted note', async () => {
+  const cache = state.getArchiveCache(session.getMemberSessionKey());
+  const store = cache.get(selection);
+  await store.ensureLoaded();
+  cache.invalidate();
+  let finishPage;
+  let pendingPage;
+  const target = note(1);
+  respond = (request) => {
+    if (request.method === 'DELETE') return ok({ noteId: target.noteId, deleted: true });
+    if (request.path.endsWith('/calendar')) return ok(calendar);
+    pendingPage = request;
+    return new Promise((resolve) => { finishPage = resolve; });
+  };
+  const stale = store.ensureLoaded();
+  await new Promise(setImmediate);
+  assert.ok(finishPage);
+  await require('../src/data/note-detail.ts').deleteNoteDetail(target.noteId, target.createdAt);
+  finishPage(page(pendingPage, [target, note(2, 'SAVED')]));
+  await stale;
+  assert.deepEqual(store.getSnapshot().notes.map((item) => item.id), [note(2).noteId]);
 });
 
 test('the current login shares its cache across visits and a new login or app starts empty', async () => {

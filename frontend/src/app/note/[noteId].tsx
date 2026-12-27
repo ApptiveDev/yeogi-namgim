@@ -1,13 +1,16 @@
 import { useFonts } from 'expo-font';
 import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams, useIsFocused } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { SelectionPulse } from '@/components/ui/selection-pulse';
 import { Toast } from '@/components/ui/toast';
+import { Palette } from '@/constants/colors';
 import { useNoteDetail } from '@/hooks/use-note-detail';
+import { NoteDeleteDialog } from '@/components/notes/NoteDeleteDialog';
 
 const ASSETS = {
   grid: require('../../../assets/images/note-detail/grid.svg'),
@@ -32,7 +35,21 @@ export default function NoteDetailScreen() {
     'NotoSansKR-Bold': require('../../../assets/fonts/NotoSansKR-Bold.otf'),
   });
   const note = detail.note;
+  const [confirmationNoteId, setConfirmationNoteId] = useState<string | null>(null);
+  const confirmationOpen = focused && note?.isMine === true && confirmationNoteId === note.noteId;
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/'); };
+  function openDeleteConfirmation() {
+    if (!note?.isMine || detail.deleting) return;
+    detail.clearDeleteError();
+    setConfirmationNoteId(note.noteId);
+  }
+  async function confirmDelete() {
+    if (!confirmationOpen) return;
+    if (await detail.deleteOwnNote()) {
+      setConfirmationNoteId(null);
+      back();
+    }
+  }
   return (
     <View style={s.screen}>
       <Stack.Screen options={{ headerShown: false, statusBarStyle: 'light', contentStyle: { backgroundColor: 'transparent' } }} />
@@ -62,17 +79,22 @@ export default function NoteDetailScreen() {
               </View>
             </View>
             <View style={s.actions}>
-              <Pressable onPress={detail.toggleSaved} disabled={note.isMine || detail.saving} accessibilityRole="button"
-                accessibilityLabel={note.isMine ? '내 쪽지' : note.isSaved ? '저장 취소' : '저장하기'}
-                accessibilityState={{ disabled: note.isMine || detail.saving, busy: detail.saving, selected: note.isSaved }}
-                style={({ pressed }) => [s.action, s.save, (pressed || note.isMine || detail.saving) && s.dimmed]}>
+              {note.isMine ? <Pressable onPress={openDeleteConfirmation} disabled={detail.deleting} accessibilityRole="button"
+                accessibilityLabel="삭제하기" accessibilityHint="쪽지 삭제 확인 창을 엽니다"
+                accessibilityState={{ disabled: detail.deleting, busy: detail.deleting }}
+                style={({ pressed }) => [s.action, s.delete, (pressed || detail.deleting) && s.dimmed]}>
+                <Text style={[s.actionText, s.white]}>삭제하기</Text>
+              </Pressable> : <Pressable onPress={detail.toggleSaved} disabled={detail.saving} accessibilityRole="button"
+                accessibilityLabel={note.isSaved ? '저장 취소' : '저장하기'}
+                accessibilityState={{ disabled: detail.saving, busy: detail.saving, selected: note.isSaved }}
+                style={({ pressed }) => [s.action, s.save, (pressed || detail.saving) && s.dimmed]}>
                 <SelectionPulse key={note.noteId} selected={note.isSaved}>
                   {detail.saving
                     ? <LoadingSpinner color="#0E0E0E" accessibilityLabel="저장 상태 변경 중" />
                     : <Image source={ASSETS.bookmark} style={s.icon22} contentFit="contain" accessible={false} />}
                 </SelectionPulse>
-                <Text style={s.actionText}>{note.isMine ? '내 쪽지' : note.isSaved ? '저장 취소' : '저장하기'}</Text>
-              </Pressable>
+                <Text style={s.actionText}>{note.isSaved ? '저장 취소' : '저장하기'}</Text>
+              </Pressable>}
               <Pressable disabled accessibilityRole="button" accessibilityLabel="공유하기" accessibilityState={{ disabled: true }} style={[s.action, s.share]}>
                 <Image source={ASSETS.share} style={s.icon22} contentFit="contain" accessible={false} />
                 <Text style={[s.actionText, s.white]}>공유하기</Text>
@@ -80,6 +102,8 @@ export default function NoteDetailScreen() {
             </View>
         </> : null}
       </View>
+      <NoteDeleteDialog open={confirmationOpen} deleting={detail.deleting} error={detail.deleteError}
+        onCancel={() => setConfirmationNoteId(null)} onConfirm={() => { void confirmDelete(); }} />
       <Toast visible={focused} />
     </View>
   );
@@ -102,7 +126,7 @@ const s = StyleSheet.create({
   date: { fontFamily: 'NotoSansKR-Medium', fontSize: 12, lineHeight: 18, color: '#8E8E93', letterSpacing: -0.2 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 14 },
   action: { flex: 1, minHeight: 60, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  save: { backgroundColor: '#D6F65A' }, share: { backgroundColor: '#2350FF' },
+  save: { backgroundColor: '#D6F65A' }, share: { backgroundColor: '#2350FF' }, delete: { backgroundColor: Palette.accent.red },
   actionText: { fontFamily: 'NotoSansKR-Bold', fontSize: 17, color: '#0E0E0E', flexShrink: 1 },
   white: { color: '#FFFFFF' }, dimmed: { opacity: 0.65 },
   status: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 20 },

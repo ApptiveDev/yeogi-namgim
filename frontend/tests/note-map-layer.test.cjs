@@ -243,6 +243,7 @@ test('friend activity waits for verification and opens only the selected note af
   let mapError = null;
   const unused = {};
   const subscribe = () => () => {};
+  let onNoteDeletion;
   let confirmationError;
   let canOpen = true;
   const pageRequests = [];
@@ -275,6 +276,7 @@ test('friend activity waits for verification and opens only the selected note af
     }) },
     '@/state/note-bookmarks': { subscribeBookmarkChanges: subscribe },
     '@/state/note-reads': { subscribeNoteReads: subscribe },
+    '@/state/note-deletions': { subscribeNoteDeletions: (listener) => { onNoteDeletion = listener; return () => {}; } },
     '@/utils/distance': require('../src/utils/distance.ts'),
     '@/utils/location-circle': { createLocationCircle: () => null },
     '@/utils/map-bounds': require('../src/utils/map-bounds.ts'),
@@ -345,6 +347,13 @@ test('friend activity waits for verification and opens only the selected note af
   assert.deepEqual(render().nearbyNotes.notes.map(({ noteId }) => noteId), [note.noteId]);
   const bounds = { minLatitude: 37, maxLatitude: 37, minLongitude: target[0], maxLongitude: target[0] };
   assert.deepEqual(pageRequests, [0, 1, 2].map((page) => ({ bounds, page, location: options.userCoordinates, filter: 'FRIENDS' })));
+
+  onNoteDeletion({ owner: 2, noteId: note.noteId });
+  assert.ok(render().nearbyNotes);
+  onNoteDeletion({ owner: 1, noteId: note.noteId });
+  assert.equal(render().nearbyNotes, null);
+  assert.equal(render().selectedMapPoint, null);
+  assert.equal(render().markerHighlight, null);
 
   canOpen = false;
   render().focusFriendActivity(activity);
