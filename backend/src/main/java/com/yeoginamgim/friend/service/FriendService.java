@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.yeoginamgim.block.repository.UserBlockRepository;
 import com.yeoginamgim.friend.config.FriendProperties;
 import com.yeoginamgim.friend.dto.FriendPageRequest;
 import com.yeoginamgim.friend.dto.FriendResponses.Friend;
@@ -25,14 +26,16 @@ public class FriendService {
 	private final FriendInvitationCodeCodec codes;
 	private final FriendProperties properties;
 	private final Clock clock;
+	private final UserBlockRepository blocks;
 
 	public FriendService(FriendInvitationRepository invitations, FriendshipRepository friendships,
-		FriendInvitationCodeCodec codes, FriendProperties properties, Clock clock) {
+		FriendInvitationCodeCodec codes, FriendProperties properties, Clock clock, UserBlockRepository blocks) {
 		this.invitations = invitations;
 		this.friendships = friendships;
 		this.codes = codes;
 		this.properties = properties;
 		this.clock = clock;
+		this.blocks = blocks;
 	}
 
 	@Transactional
@@ -60,6 +63,7 @@ public class FriendService {
 	public InvitationPreview preview(UUID userId, String code) {
 		var invitation = invitations.find(codes.hash(code), false).orElseThrow(FriendException::invalidInvitation);
 		validateInvitation(userId, invitation, clock.instant());
+		requireNotBlocked(userId, invitation.inviterId());
 		if (!friendships.findFriendIds(userId, java.util.Set.of(invitation.inviterId())).isEmpty()) {
 			throw FriendException.alreadyFriends();
 		}
@@ -72,6 +76,8 @@ public class FriendService {
 		Instant now = clock.instant();
 		validateInvitation(userId, invitation, now);
 		if (!friendships.create(invitation.inviterId(), userId, now)) throw FriendException.alreadyFriends();
+		// 동시에 차단이 끝났을 수 있으므로 친구 관계를 만든 뒤에 확인한다. 차단 상태면 함께 되돌린다.
+		requireNotBlocked(userId, invitation.inviterId());
 		if (!invitation.reusable()) invitations.accept(invitation.id(), userId, now);
 		return new Friend(invitation.inviterId(), invitation.nickname(), now);
 	}
@@ -86,6 +92,13 @@ public class FriendService {
 		var friends = friendships.findFriends(userId, page.size() + 1, page.page() * page.size());
 		boolean hasNext = friends.size() > page.size();
 		return new FriendList(friends.stream().limit(page.size()).toList(), page.page(), page.size(), hasNext);
+	}
+
+	/** 차단 사실이 드러나지 않도록 사용할 수 없는 초대와 같은 오류를 반환한다. */
+	private void requireNotBlocked(UUID userId, UUID inviterId) {
+		if (!blocks.findBlockedEitherWay(userId, java.util.Set.of(inviterId)).isEmpty()) {
+			throw FriendException.invalidInvitation();
+		}
 	}
 
 	private void validateInvitation(UUID userId, FriendInvitationRepository.Invitation invitation, Instant now) {

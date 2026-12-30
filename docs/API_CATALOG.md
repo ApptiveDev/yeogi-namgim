@@ -55,6 +55,11 @@
 - [ ] 상세 열람·저장에서 현재 위치 입력과 서버 거리 확인 제거, 열어 본 쪽지만 저장 허용 — 구현 완료, 병합 대기. [열람](MEMBER_NOTE_API.md), [저장](BOOKMARK_API.md)
 - [ ] 위치 정확도·측정 시각 허용 기준 — **계획**, 기준 확정 후 입력·열람 검증에 적용
 
+### 신고·차단
+
+- [ ] 쪽지 신고: `POST /api/v1/notes/{noteId}/reports` — 구현 완료, 병합 대기. [상세 문서](REPORT_BLOCK_API.md)
+- [ ] 사용자 차단·목록·해제: `POST /api/v1/users/me/blocks`, `GET /api/v1/users/me/blocks`, `DELETE /api/v1/users/me/blocks/{blockId}` — 구현 완료, 병합 대기. [상세 문서](REPORT_BLOCK_API.md)
+
 ### 저장·발견·지도 상태
 
 - [x] 쪽지 저장·취소: `POST /api/v1/notes/{noteId}/bookmarks`, `DELETE /api/v1/notes/{noteId}/bookmarks` — #92, [PR #95](https://github.com/ApptiveDev/yeogi-namgim/pull/95)

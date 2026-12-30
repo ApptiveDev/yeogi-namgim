@@ -86,7 +86,7 @@ GET /api/v1/notes?minLatitude=34.99&minLongitude=128.99&maxLatitude=35.01&maxLon
 
 ## 공통 열람 판정
 
-`com.yeoginamgim.note.access.NoteAccessService`가 두 가지 판정을 제공한다. 지도·목록은 아래의 `evaluate`를, 상세 열람과 저장은 공개 범위와 현재 친구 관계만 보는 `findVisibleIds`를 사용한다. 지도·목록의 서버 거리 판정도 출시 버전의 후속 작업에서 제거할 예정이다.
+`com.yeoginamgim.note.access.NoteAccessService`가 두 가지 판정을 제공한다. 지도·목록은 아래의 `evaluate`를, 상세 열람과 저장은 공개 범위, 현재 친구 관계, 차단 여부만 보는 `findVisibleIds`를 사용한다. 서로 [차단](REPORT_BLOCK_API.md)한 관계의 쪽지는 두 판정 모두에서 제외한다. 지도·목록의 서버 거리 판정도 출시 버전의 후속 작업에서 제거할 예정이다.
 
 - 내가 쓴 쪽지: 위치·거리 무관 OPENABLE.
 - 현재 노출 권한이 있고 실제 저장 관계가 있는 쪽지: 위치·거리 무관 OPENABLE.

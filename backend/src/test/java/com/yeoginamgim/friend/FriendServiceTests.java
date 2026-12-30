@@ -31,7 +31,8 @@ class FriendServiceTests {
 		Instant now = Instant.parse("2026-10-27T00:00:00Z");
 		UUID inviterId = UUID.randomUUID();
 		var service = new FriendService(invitations, relationships, codes, new FriendProperties(Duration.ofHours(1)),
-			Clock.fixed(now, ZoneOffset.UTC));
+			Clock.fixed(now, ZoneOffset.UTC),
+			org.mockito.Mockito.mock(com.yeoginamgim.block.repository.UserBlockRepository.class));
 		String code = codes.issue();
 		when(invitations.find(codes.hash(code), true)).thenReturn(Optional.of(
 			new FriendInvitationRepository.Invitation(UUID.randomUUID(), inviterId, "친구", now, null, true)));
