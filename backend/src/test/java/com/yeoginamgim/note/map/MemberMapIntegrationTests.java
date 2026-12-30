@@ -98,13 +98,13 @@ class MemberMapIntegrationTests extends MemberMapTestSupport {
 		var friendPublic = note(friend, NoteVisibility.PUBLIC, 70, "친구의익명공개");
 		var mine = note(me, NoteVisibility.PRIVATE, 350, "내쪽지");
 
-		open(friendOnly.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isOk())
+		open(friendOnly.getId()).andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.authorCategory").value("FRIEND"))
 			.andExpect(jsonPath("$.data.authorNickname").value(friend.getNickname()));
-		open(friendPublic.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isOk())
+		open(friendPublic.getId()).andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.authorCategory").value("ANONYMOUS"))
 			.andExpect(jsonPath("$.data.authorNickname").isEmpty());
-		open(mine.getId(), "{}").andExpect(status().isOk())
+		open(mine.getId()).andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.authorCategory").value("MINE"))
 			.andExpect(jsonPath("$.data.authorNickname").isEmpty());
 	}
@@ -130,8 +130,6 @@ class MemberMapIntegrationTests extends MemberMapTestSupport {
 		assertThat(ids(data.get("notes"))).containsExactly(near.getId().toString(), far.getId().toString());
 		assertThat(ids(data.get("openableNotes"))).containsExactly(near.getId().toString());
 		assertThat(data.get("notes").get(1).get("accessStatus").asText()).isEqualTo("LOCKED");
-		open(far.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.error.code").value("NOTE_LOCKED"));
 	}
 
 	@Test
@@ -141,20 +139,18 @@ class MemberMapIntegrationTests extends MemberMapTestSupport {
 		var data = data(map("ALL", false).andExpect(status().isOk()));
 		assertThat(data.get("notes").size()).isEqualTo(2);
 		assertThat(ids(data.get("openableNotes"))).containsExactly(mine.getId().toString());
-		open(foreign.getId(), "{}").andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.error.code").value("LOCATION_REQUIRED"));
-		open(mine.getId(), "{}").andExpect(status().isOk());
+		open(foreign.getId()).andExpect(status().isOk());
+		open(mine.getId()).andExpect(status().isOk());
 	}
 
 	@Test
-	void detailRechecksCurrentLocationAndFriendPermissionAfterListWasReturned() throws Exception {
+	void detailRechecksFriendPermissionAfterListWasReturned() throws Exception {
 		var target = note(friend, NoteVisibility.FRIENDS, 100, "친구쪽지");
 		map("FRIENDS", true).andExpect(status().isOk()).andExpect(jsonPath("$.data.openableNotes.length()").value(1));
-		open(target.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isOk());
-		open(target.getId(), "{\"latitude\":36,\"longitude\":129}").andExpect(status().isForbidden());
+		open(target.getId()).andExpect(status().isOk());
 		jdbc.update("DELETE FROM app.friendships WHERE (user_low = ? AND user_high = ?) OR (user_low = ? AND user_high = ?)",
 			me.getId(), friend.getId(), friend.getId(), me.getId());
-		open(target.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isNotFound());
+		open(target.getId()).andExpect(status().isNotFound());
 		map("FRIENDS", true).andExpect(status().isOk()).andExpect(jsonPath("$.data.notes.length()").value(0));
 	}
 

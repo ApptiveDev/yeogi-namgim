@@ -130,14 +130,13 @@ class FriendActivityIntegrationTests {
 	}
 
 	@Test
-	void seeingActivityDoesNotUnlockRemoteNote() throws Exception {
+	void seeingActivityDoesNotRecordReadOrAllowSaving() throws Exception {
 		Note item = note(friend, NoteVisibility.FRIENDS, time);
 		list(tokens.accessToken(), "0", "20").andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.activities.length()").value(1));
-		mvc.perform(post("/api/v1/notes/{id}/open", item.getId())
-			.header("Authorization", "Bearer " + tokens.accessToken())
-			.contentType(MediaType.APPLICATION_JSON).content("{\"latitude\":0,\"longitude\":0}"))
-			.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("NOTE_LOCKED"));
+		mvc.perform(post("/api/v1/notes/{id}/bookmarks", item.getId())
+			.header("Authorization", "Bearer " + tokens.accessToken()))
+			.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("NOTE_NOT_OPENED"));
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM app.note_discoveries WHERE user_id = ? AND note_id = ?",
 			Long.class, viewer.getId(), item.getId())).isZero();
 		assertThat(notes.findById(item.getId()).orElseThrow().getContent()).isEqualTo("secret body");

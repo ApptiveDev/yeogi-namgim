@@ -97,7 +97,7 @@
 
 - 좌표는 유한한 숫자이며 허용 범위를 검증한다. `accuracyMeters`는 유한한 0 이상의 미터 값, `measuredAt`은 UTC 시각이다.
 - 위치 입력 자체가 없는 경우와 일부 필드만 들어온 잘못된 입력을 구분한다. 잘못된 형식은 `400 INVALID_REQUEST`다.
-- 작성에는 현재 위치가 필요하다. 열람은 작성자·저장 거리 예외를 먼저 고려하고, 거리가 필요한 경우에만 위치를 요구한다.
+- 작성 좌표는 사용자가 지도에서 고른 장소이며 현재 위치가 아니다. 상세 열람과 저장은 위치를 받지 않는다. 지도·발견 목록의 선택적 위치 입력은 출시 버전의 후속 작업에서 제거한다.
 - 정확도 허용치·측정 유효 시간·미래 시각 허용 오차는 아직 확정되지 않았다. 위치·열람 담당이 설정값으로 분리하고 적용 전에 기준을 문서화한다.
 
 ## 5. 백엔드 공통 조회 인터페이스
@@ -138,6 +138,9 @@ enum NoteAccessStatus { OPENABLE, LOCKED, LOCATION_REQUIRED, HIDDEN }
 record NoteAccessResult(NoteAccessStatus status, Double distanceMeters) {}
 
 interface NoteAccessService {
+    // 상세 열람·저장: 공개 범위와 현재 친구 관계만 확인한다.
+    Set<UUID> findVisibleIds(UUID userId, List<NoteAccessTarget> targets);
+
     // location은 위치가 없으면 null. targets는 회원 쪽지만 전달한다.
     Map<UUID, NoteAccessResult> evaluate(
         UUID userId, LocationInput location, List<NoteAccessTarget> targets);
@@ -165,9 +168,9 @@ interface NoteAccessService {
 | 다른 사람의 나만 보기·친구 권한 없는 쪽지 | `HIDDEN` | 메타데이터도 제공하지 않음 |
 
 - 저장 후 친구 해제·공개 범위 변경·원본 삭제가 발생한 경우의 최종 정책은 미정이다. 위 저장 예외는 현재 노출 권한이 있는 경우에 적용하며, 미정 상황을 무조건 허용하는 우회 분기를 만들지 않는다.
-- 상세 열람 서비스는 같은 접근 판정을 사용한다. `LOCKED`는 기존 `403 NOTE_LOCKED`, `LOCATION_REQUIRED`는 신규 `403 LOCATION_REQUIRED`, `HIDDEN`과 존재하지 않는 쪽지는 `404 RESOURCE_NOT_FOUND`로 응답한다.
+- 위 표는 지도·목록 조회의 판정이다. 상세 열람과 저장은 출시 기준에 따라 현재 위치를 받지 않고 공개 범위와 친구 관계만 확인한다(`findVisibleIds`). 볼 수 없거나 존재하지 않는 쪽지는 `404 RESOURCE_NOT_FOUND`, 열지 않은 쪽지의 첫 저장은 `403 NOTE_NOT_OPENED`다. 기존 `NOTE_LOCKED`, `LOCATION_REQUIRED` 오류 코드는 제거했다.
 - 권한 없는 응답에는 `content`와 `preview`를 넣지 않는다. 지도에서 잠긴 쪽지의 위치가 보인다는 이유로 본문을 먼저 내려주지 않는다.
-- 목록은 위치 변경 후에도 UI에서 유지하되 상세 진입 시 현재 위치로 150m를 다시 검사한다. 읽었어도 미저장 쪽지는 범위 밖에서 다시 잠긴다. 장기 열람 허가 토큰을 발급하지 않는다.
+- 목록은 위치 변경 후에도 UI에서 유지하되 상세 진입 시 앱이 현재 위치로 150m를 다시 확인한다. 읽었어도 미저장 쪽지는 범위 밖에서 다시 잠긴다. 서버는 거리를 확인하지 않으며 장기 열람 허가 토큰을 발급하지 않는다.
 - 잠긴 쪽지는 열람 목록에 넣지 않고, 열람 가능한 쪽지가 한 개면 상세·여러 개면 목록으로 이동한다. 전체 지도는 익명, 친구 지도 목록은 작성자 이름을 제공한다. 기존 ‘가까이 가야’ 팝업은 제거한다.
 
 ### HTTP 경로와 데이터 조립

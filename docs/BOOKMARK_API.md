@@ -1,14 +1,14 @@
 # 회원 쪽지 저장 API
 
-관련 이슈: [#92](https://github.com/ApptiveDev/yeogi-namgim/issues/92). 회원 인증과 응답 형식은 [공통 API 계약](BACKEND_API_CONTRACT.md), 공개 범위와 150m 판정은 [회원 지도 API](MEMBER_MAP_API.md)를 따른다. 모든 요청은 회원 Access Token이 필요하며 응답은 `Cache-Control: no-store`다.
+관련 이슈: [#92](https://github.com/ApptiveDev/yeogi-namgim/issues/92). 회원 인증과 응답 형식은 [공통 API 계약](BACKEND_API_CONTRACT.md), 공개 범위 판정은 [회원 지도 API](MEMBER_MAP_API.md)를 따른다. 모든 요청은 회원 Access Token이 필요하며 응답은 `Cache-Control: no-store`다.
 
 ## 저장과 취소
 
-`POST /api/v1/notes/{noteId}/bookmarks`는 타인의 쪽지를 저장한다. 본문에는 상세 열람과 같은 선택적 `latitude`, `longitude`를 보낸다. 처음 저장하는 쪽지는 현재 위치에서 공통 `NoteAccessService`가 열람 가능하다고 판정해야 한다. 최초 저장은 `201`, 중복 저장은 원래 `savedAt`을 유지하며 `200`을 반환한다. 응답 데이터는 `noteId`, `isSaved: true`, `savedAt`이다.
+`POST /api/v1/notes/{noteId}/bookmarks`는 타인의 쪽지를 저장한다. 요청 본문은 없으며 현재 위치를 받지 않는다. 이전 앱이 본문에 좌표를 보내도 읽지 않는다. 저장하면 거리 제한 없이 다시 볼 수 있으므로, **상세 열람에 한 번 이상 성공한 쪽지만** 처음 저장할 수 있다. 최초 저장은 `201`, 중복 저장은 원래 `savedAt`을 유지하며 `200`을 반환한다. 응답 데이터는 `noteId`, `isSaved: true`, `savedAt`이다.
 
-내 쪽지는 저장할 수 없다(`400 INVALID_REQUEST`). 현재 공개 범위에서 볼 수 없으면 `404 RESOURCE_NOT_FOUND`, 위치가 없으면 `403 LOCATION_REQUIRED`, 150m 밖이면 `403 NOTE_LOCKED`다. 이미 저장한 쪽지는 현재 공개 범위 안에서 거리 예외를 적용하지만, 친구 해제 등으로 공개 권한을 잃으면 보이지 않는다.
+내 쪽지는 저장할 수 없다(`400 INVALID_REQUEST`). 현재 공개 범위에서 볼 수 없으면 읽음 기록이 있어도 `404 RESOURCE_NOT_FOUND`, 아직 열지 않은 쪽지면 `403 NOTE_NOT_OPENED`다. 이미 저장한 쪽지는 읽음 기록을 다시 요구하지 않는다. 친구 해제 등으로 공개 권한을 잃으면 저장한 쪽지도 보이지 않는다.
 
-`DELETE /api/v1/notes/{noteId}/bookmarks`는 내 저장 관계를 삭제한다. 저장 기록이 없어도 `200`과 `isSaved: false`, `savedAt: null`을 반환한다. 취소 후 다시 열람하려면 현재 위치로 150m를 재판정한다.
+`DELETE /api/v1/notes/{noteId}/bookmarks`는 내 저장 관계를 삭제한다. 저장 기록이 없어도 `200`과 `isSaved: false`, `savedAt: null`을 반환한다. 취소 후 다시 열 때의 150m 확인은 앱이 맡는다. 읽음 기록은 남으므로 취소한 쪽지는 다시 저장할 수 있다.
 
 ## 조회와 지도 연동
 

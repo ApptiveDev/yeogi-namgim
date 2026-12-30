@@ -36,19 +36,16 @@ class MemberMapStateIntegrationTests extends MemberMapTestSupport {
 			.andExpect(jsonPath("$.data.notes[0].isSaved").value(true))
 			.andExpect(jsonPath("$.data.notes[0].isRead").value(true))
 			.andExpect(jsonPath("$.data.openableNotes[0].noteId").value(target.getId().toString()));
-		open(target.getId(), "{}").andExpect(status().isOk());
+		open(target.getId()).andExpect(status().isOk());
 	}
 
 	@Test
-	void readWithoutBookmarkNeverBypassesDistanceAndMovingRelocks() throws Exception {
+	void readWithoutBookmarkNeverAddsMapPreview() throws Exception {
 		var target = note(stranger, NoteVisibility.PUBLIC, 100, "읽은쪽지");
 		when(bookmarks.findSavedAt(eq(me.getId()), any())).thenReturn(Map.of());
 		when(discoveries.findReadNoteIds(eq(me.getId()), any())).thenReturn(Set.of(target.getId()));
 		map("ALL", true).andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.openableNotes[0].isRead").value(true));
-		open(target.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isOk());
-		open(target.getId(), "{\"latitude\":36,\"longitude\":129}").andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.error.code").value("NOTE_LOCKED"));
 		map("ALL", false).andExpect(status().isOk()).andExpect(jsonPath("$.data.openableNotes.length()").value(0));
 	}
 
@@ -77,8 +74,8 @@ class MemberMapStateIntegrationTests extends MemberMapTestSupport {
 		when(bookmarks.findSavedAt(eq(me.getId()), any())).thenReturn(Map.of(privateNote.getId(), now, unrelated.getId(), now));
 		map("SAVED", true).andExpect(status().isServiceUnavailable())
 			.andExpect(jsonPath("$.error.code").value("MAP_DATA_UNAVAILABLE"));
-		open(privateNote.getId(), "{}").andExpect(status().isNotFound());
-		open(unrelated.getId(), "{}").andExpect(status().isNotFound());
+		open(privateNote.getId()).andExpect(status().isNotFound());
+		open(unrelated.getId()).andExpect(status().isNotFound());
 	}
 
 	@Test

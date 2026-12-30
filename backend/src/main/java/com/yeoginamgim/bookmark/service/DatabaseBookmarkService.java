@@ -14,19 +14,17 @@ import com.yeoginamgim.archive.service.NoteCardAssembler.Reference;
 import com.yeoginamgim.bookmark.dto.BookmarkStateResponse;
 import com.yeoginamgim.bookmark.dto.BookmarkedNotesResponse;
 import com.yeoginamgim.bookmark.repository.BookmarkRepository;
-import com.yeoginamgim.note.access.LocationInput;
 import com.yeoginamgim.note.access.NoteAccessService;
-import com.yeoginamgim.note.access.NoteAccessStatus;
 import com.yeoginamgim.note.access.NoteAccessTarget;
+import com.yeoginamgim.note.discovery.NoteDiscoveryQueryService;
 import com.yeoginamgim.note.dto.MemberMapClusterResponse.Cluster;
 import com.yeoginamgim.note.dto.NoteMapBoundsRequest;
 import com.yeoginamgim.note.dto.NoteMapClusterRequest;
 import com.yeoginamgim.note.dto.NotePageRequest;
 import com.yeoginamgim.note.repository.NoteRepository;
 import com.yeoginamgim.note.service.InvalidNoteRequestException;
-import com.yeoginamgim.note.service.NoteLocationRequiredException;
-import com.yeoginamgim.note.service.NoteLockedException;
 import com.yeoginamgim.note.service.NoteNotFoundException;
+import com.yeoginamgim.note.service.NoteNotOpenedException;
 
 @Service
 public class DatabaseBookmarkService implements BookmarkQueryService, BookmarkMapQueryService {
@@ -34,13 +32,15 @@ public class DatabaseBookmarkService implements BookmarkQueryService, BookmarkMa
 	private final NoteRepository notes;
 	private final NoteAccessService access;
 	private final NoteCardAssembler cards;
+	private final NoteDiscoveryQueryService discoveries;
 
 	public DatabaseBookmarkService(BookmarkRepository bookmarks, NoteRepository notes,
-		NoteAccessService access, NoteCardAssembler cards) {
+		NoteAccessService access, NoteCardAssembler cards, NoteDiscoveryQueryService discoveries) {
 		this.bookmarks = bookmarks;
 		this.notes = notes;
 		this.access = access;
 		this.cards = cards;
+		this.discoveries = discoveries;
 	}
 
 	@Override
@@ -67,18 +67,19 @@ public class DatabaseBookmarkService implements BookmarkQueryService, BookmarkMa
 	}
 
 	@Transactional
-	public SaveOutcome save(UUID userId, UUID noteId, LocationInput location) {
+	public SaveOutcome save(UUID userId, UUID noteId) {
 		var note = notes.findById(noteId).filter(item -> item.getAuthorUserId() != null)
 			.orElseThrow(NoteNotFoundException::new);
 		if (userId.equals(note.getAuthorUserId())) {
 			throw new InvalidNoteRequestException("내가 쓴 쪽지는 보관함에 자동 포함되므로 저장할 수 없습니다.");
 		}
-		var decision = access.evaluate(userId, location, List.of(new NoteAccessTarget(note.getId(),
-			note.getAuthorUserId(), note.getVisibility(), note.getLatitude(), note.getLongitude()))).get(noteId);
-		if (decision == null || decision.status() == NoteAccessStatus.HIDDEN) throw new NoteNotFoundException();
-		if (decision.status() == NoteAccessStatus.LOCATION_REQUIRED) throw new NoteLocationRequiredException();
-		if (decision.status() == NoteAccessStatus.LOCKED) throw new NoteLockedException();
-		if (decision.status() != NoteAccessStatus.OPENABLE) throw new NoteNotFoundException();
+		var target = new NoteAccessTarget(note.getId(), note.getAuthorUserId(), note.getVisibility(),
+			note.getLatitude(), note.getLongitude());
+		if (!access.findVisibleIds(userId, List.of(target)).contains(noteId)) throw new NoteNotFoundException();
+		// 저장하면 거리 제한이 풀리므로 한 번도 열지 않은 쪽지는 막는다. 이미 저장한 쪽지의 재요청은 멱등으로 처리한다.
+		Set<UUID> ids = Set.of(noteId);
+		if (!discoveries.findReadNoteIds(userId, ids).contains(noteId)
+			&& !bookmarks.findSavedAt(userId, ids).containsKey(noteId)) throw new NoteNotOpenedException();
 		var result = bookmarks.insert(userId, noteId, Instant.now());
 		return new SaveOutcome(new BookmarkStateResponse(noteId, true, result.savedAt()), result.created());
 	}

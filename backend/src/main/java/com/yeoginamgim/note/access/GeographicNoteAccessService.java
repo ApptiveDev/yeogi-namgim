@@ -31,13 +31,15 @@ public class GeographicNoteAccessService implements NoteAccessService {
 
 	@Override
 	@Transactional(readOnly = true)
+	public Set<UUID> findVisibleIds(UUID userId, List<NoteAccessTarget> targets) {
+		return visible(userId, targets).stream().map(NoteAccessTarget::noteId).collect(Collectors.toSet());
+	}
+
+	@Override
+	@Transactional(readOnly = true)
 	public Map<UUID, NoteAccessResult> evaluate(UUID userId, LocationInput location, List<NoteAccessTarget> targets) {
 		if (targets.isEmpty()) return Map.of();
-		Set<UUID> authorIds = targets.stream().map(NoteAccessTarget::authorUserId).collect(Collectors.toSet());
-		Set<UUID> friendIds = friends.findFriendIds(userId, authorIds);
-		List<NoteAccessTarget> visible = targets.stream().filter(target -> userId.equals(target.authorUserId())
-			|| target.visibility() == NoteVisibility.PUBLIC
-			|| (target.visibility() == NoteVisibility.FRIENDS && friendIds.contains(target.authorUserId()))).toList();
+		List<NoteAccessTarget> visible = visible(userId, targets);
 		Set<UUID> ids = visible.stream().map(NoteAccessTarget::noteId).collect(Collectors.toSet());
 		Set<UUID> savedCandidates = visible.stream().filter(target -> !userId.equals(target.authorUserId()))
 			.map(NoteAccessTarget::noteId).collect(Collectors.toSet());
@@ -57,5 +59,14 @@ public class GeographicNoteAccessService implements NoteAccessService {
 			result.put(target.noteId(), new NoteAccessResult(status, status == NoteAccessStatus.HIDDEN ? null : distance));
 		}
 		return result;
+	}
+
+	private List<NoteAccessTarget> visible(UUID userId, List<NoteAccessTarget> targets) {
+		if (targets.isEmpty()) return List.of();
+		Set<UUID> authorIds = targets.stream().map(NoteAccessTarget::authorUserId).collect(Collectors.toSet());
+		Set<UUID> friendIds = friends.findFriendIds(userId, authorIds);
+		return targets.stream().filter(target -> userId.equals(target.authorUserId())
+			|| target.visibility() == NoteVisibility.PUBLIC
+			|| (target.visibility() == NoteVisibility.FRIENDS && friendIds.contains(target.authorUserId()))).toList();
 	}
 }

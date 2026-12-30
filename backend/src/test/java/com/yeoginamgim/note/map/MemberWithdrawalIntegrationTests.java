@@ -32,9 +32,9 @@ class MemberWithdrawalIntegrationTests extends MemberMapTestSupport {
         mvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
             .content("{\"refreshToken\":\"" + friendTokens.refreshToken() + "\"}"))
             .andExpect(status().isUnauthorized());
-        open(publicNote.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isOk());
-        open(friendsOnly.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isNotFound());
-        open(privateNote.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isNotFound());
+        open(publicNote.getId()).andExpect(status().isOk());
+        open(friendsOnly.getId()).andExpect(status().isNotFound());
+        open(privateNote.getId()).andExpect(status().isNotFound());
         mvc.perform(delete("/api/v1/users/me")).andExpect(status().isUnauthorized());
     }
     @Test

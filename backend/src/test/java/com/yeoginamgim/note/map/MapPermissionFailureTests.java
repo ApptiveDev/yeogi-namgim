@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -52,17 +53,17 @@ class MapPermissionFailureTests {
 	}
 
 	@Test
-	void nullPermissionNeverReleasesDetailContent() {
+	void missingPermissionNeverReleasesDetailContent() {
 		var repository = mock(NoteRepository.class);
 		var actors = mock(NoteActorProvider.class);
 		when(actors.identify("member")).thenReturn(new NoteActorProvider.Actor(user));
 		when(repository.findById(id)).thenReturn(Optional.of(Note.createMember(id, author, "비밀", 35, 129,
 			Instant.now(), NoteVisibility.PUBLIC, null, null, null)));
-		when(access.evaluate(any(), any(), any())).thenReturn(Map.of(id, new NoteAccessResult(null, 10.0)));
+		when(access.findVisibleIds(any(), any())).thenReturn(Set.of());
 		var service = new NoteOpenService(repository, actors, new FixedWindowRateLimiter(), access,
 			mock(com.yeoginamgim.note.discovery.DatabaseNoteDiscoveryService.class), mock(BookmarkQueryService.class),
 			mock(com.yeoginamgim.user.repository.MemberRepository.class));
-		assertThatThrownBy(() -> service.open("member", id, null)).isInstanceOf(NoteNotFoundException.class);
+		assertThatThrownBy(() -> service.open("member", id)).isInstanceOf(NoteNotFoundException.class);
 	}
 
 	@Test

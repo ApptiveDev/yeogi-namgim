@@ -179,7 +179,7 @@ class MemberNoteIntegrationTests {
 	}
 
 	@Test
-	void opensOwnPrivateNoteWithoutLocationOrAtAnyDistance() throws Exception {
+	void opensOwnPrivateNoteAndIgnoresLocationFromOlderClients() throws Exception {
 		UUID noteId = id(create(tokens.accessToken(), request("PRIVATE")).andExpect(status().isCreated()));
 		notes.flush();
 		for (String body : List.of("{}", "{\"latitude\":-35,\"longitude\":-129}")) {
@@ -190,7 +190,6 @@ class MemberNoteIntegrationTests {
 		}
 		mvc.perform(post("/api/v1/notes/{id}/open", noteId).header("Authorization", "Bearer " + tokens.accessToken()))
 			.andExpect(status().isOk());
-		open(tokens.accessToken(), noteId, "{\"latitude\":35}").andExpect(status().isBadRequest());
 	}
 
 	@Test

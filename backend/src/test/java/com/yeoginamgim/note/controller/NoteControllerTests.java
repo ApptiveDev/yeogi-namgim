@@ -32,30 +32,20 @@ import com.yeoginamgim.note.service.NoteMapService;
 
 class NoteControllerTests {
 	@Test
-	void opensNoteWithValidCoordinates() throws Exception {
+	void opensNoteWithoutLocationBody() throws Exception {
 		UUID noteId = UUID.randomUUID();
-		when(noteOpenService.open(eq("member-token"), eq(noteId), any()))
+		when(noteOpenService.open(eq("member-token"), eq(noteId)))
 			.thenReturn(new NoteOpenResponse(noteId, "내용", false, Instant.parse("2026-09-29T01:30:00Z")));
 		mockMvc.perform(post("/api/v1/notes/{noteId}/open", noteId)
-				.header("Authorization", "Bearer member-token")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"latitude\":35.1797,\"longitude\":129.0755}"))
+				.header("Authorization", "Bearer member-token"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.content").value("내용"));
 	}
 
 	@Test
-	void rejectsMalformedNoteIdAndCoordinates() throws Exception {
+	void rejectsMalformedNoteId() throws Exception {
 		mockMvc.perform(post("/api/v1/notes/not-a-uuid/open")
-				.header("Authorization", "Bearer member-token")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"latitude\":35.0,\"longitude\":129.0}"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
-		mockMvc.perform(post("/api/v1/notes/{noteId}/open", UUID.randomUUID())
-				.header("Authorization", "Bearer member-token")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"latitude\":91.0,\"longitude\":129.0}"))
+				.header("Authorization", "Bearer member-token"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
 	}
