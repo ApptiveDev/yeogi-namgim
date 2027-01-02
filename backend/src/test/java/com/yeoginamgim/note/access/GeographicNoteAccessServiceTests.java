@@ -55,6 +55,20 @@ class GeographicNoteAccessServiceTests {
 			.get(id).status()).isEqualTo(NoteAccessStatus.HIDDEN);
 	}
 
+	@Test
+	void visibilityCheckNeedsNoLocationAndKeepsPermissionRules() {
+		var mine = new NoteAccessTarget(UUID.randomUUID(), viewer, NoteVisibility.PRIVATE, 35, 129);
+		var open = new NoteAccessTarget(UUID.randomUUID(), author, NoteVisibility.PUBLIC, 35, 129);
+		var shared = new NoteAccessTarget(UUID.randomUUID(), author, NoteVisibility.FRIENDS, 35, 129);
+		var hidden = new NoteAccessTarget(UUID.randomUUID(), author, NoteVisibility.PRIVATE, 35, 129);
+		var targets = List.of(mine, open, shared, hidden);
+		when(friends.findFriendIds(any(), any())).thenReturn(Set.of());
+		assertThat(service.findVisibleIds(viewer, targets)).containsExactlyInAnyOrder(mine.noteId(), open.noteId());
+		when(friends.findFriendIds(any(), any())).thenReturn(Set.of(author));
+		assertThat(service.findVisibleIds(viewer, targets))
+			.containsExactlyInAnyOrder(mine.noteId(), open.noteId(), shared.noteId());
+	}
+
 	private NoteAccessTarget target(UUID owner, NoteVisibility visibility) {
 		return new NoteAccessTarget(id, owner, visibility, 35, 129);
 	}

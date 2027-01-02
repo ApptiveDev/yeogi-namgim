@@ -86,14 +86,14 @@ GET /api/v1/notes?minLatitude=34.99&minLongitude=128.99&maxLatitude=35.01&maxLon
 
 ## 공통 열람 판정
 
-`com.yeoginamgim.note.access.NoteAccessService`를 지도와 `NoteOpenService`가 함께 사용한다.
+`com.yeoginamgim.note.access.NoteAccessService`가 두 가지 판정을 제공한다. 지도·목록은 아래의 `evaluate`를, 상세 열람과 저장은 공개 범위와 현재 친구 관계만 보는 `findVisibleIds`를 사용한다. 지도·목록의 서버 거리 판정도 출시 버전의 후속 작업에서 제거할 예정이다.
 
 - 내가 쓴 쪽지: 위치·거리 무관 OPENABLE.
 - 현재 노출 권한이 있고 실제 저장 관계가 있는 쪽지: 위치·거리 무관 OPENABLE.
 - 그 외 노출 가능한 타인 쪽지: 위치 없음 LOCATION_REQUIRED, 거리 ≤150m OPENABLE, 초과 LOCKED.
 - 다른 사람의 PRIVATE 또는 현재 친구가 아닌 작성자의 FRIENDS: HIDDEN.
 
-`POST /api/v1/notes/{noteId}/open`은 요청한 현재 좌표로 매번 다시 판정한다. 잠긴 쪽지는 403 NOTE_LOCKED, 위치 필요는 403 LOCATION_REQUIRED, 존재하지 않거나 권한 없는 쪽지는 404다. 프론트는 이 오류를 예전 잠금 상세·길찾기·‘가까이 가야’ 팝업으로 확장하지 않는다. 전체 지도 상세에는 작성자 회원 ID나 닉네임을 추가하지 않는다.
+`POST /api/v1/notes/{noteId}/open`은 현재 위치를 받지 않고 공개 범위와 현재 친구 관계만 다시 확인한다. 존재하지 않거나 권한 없는 쪽지는 404다. 타인의 미저장 쪽지에 대한 150m 확인은 앱이 맡는다. 전체 지도 상세에는 작성자 회원 ID나 닉네임을 추가하지 않는다.
 
 `GeographicNoteAccessService`는 친구·거리·저장 상태를 일괄 조회하는 실제 읽기 전용 구현이다. 저장 담당은 이 판정에 실제 조회 서비스를 연결하고, 상세 성공 시 읽음·발견 기록 쓰기를 별도로 추가한다. 읽음 조회는 열람 허가를 대신하지 않는다.
 

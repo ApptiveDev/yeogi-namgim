@@ -25,7 +25,6 @@ import com.yeoginamgim.note.dto.NoteDeleteResponse;
 import com.yeoginamgim.note.dto.NoteMapBoundsRequest;
 import com.yeoginamgim.note.dto.NoteMapClusterRequest;
 import com.yeoginamgim.note.dto.MemberMapClusterResponse;
-import com.yeoginamgim.note.dto.NoteOpenRequest;
 import com.yeoginamgim.note.dto.NoteOpenResponse;
 import com.yeoginamgim.note.service.NoteService;
 import com.yeoginamgim.note.service.NoteOpenService;
@@ -82,12 +81,11 @@ public class NoteController {
 	@PostMapping("/{noteId}/open")
 	public ResponseEntity<ApiResponse<NoteOpenResponse>> open(
 		@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader,
-		@PathVariable UUID noteId,
-		@Valid @RequestBody(required = false) NoteOpenRequest request
+		@PathVariable UUID noteId
 	) {
 		String token = bearerTokenExtractor.extract(authorizationHeader);
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-			.body(ApiResponse.success(noteOpenService.open(token, noteId, request)));
+			.body(ApiResponse.success(noteOpenService.open(token, noteId)));
 	}
 
 	@DeleteMapping("/{noteId}")

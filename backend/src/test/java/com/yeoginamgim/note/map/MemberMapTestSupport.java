@@ -11,7 +11,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -96,9 +95,12 @@ abstract class MemberMapTestSupport {
 		return mvc.perform(request);
 	}
 
-	protected ResultActions open(UUID id, String body) throws Exception {
-		return mvc.perform(post("/api/v1/notes/{id}/open", id).header("Authorization", "Bearer " + token)
-			.contentType(MediaType.APPLICATION_JSON).content(body));
+	protected ResultActions open(UUID id) throws Exception {
+		return mvc.perform(post("/api/v1/notes/{id}/open", id).header("Authorization", "Bearer " + token));
+	}
+
+	protected ResultActions save(UUID id) throws Exception {
+		return mvc.perform(post("/api/v1/notes/{id}/bookmarks", id).header("Authorization", "Bearer " + token));
 	}
 
 	protected JsonNode data(ResultActions result) throws Exception {

@@ -11,16 +11,15 @@ import com.yeoginamgim.note.domain.NoteVisibility;
 
 class NoteDiscoveryIntegrationTests extends MemberMapTestSupport {
 	@Test
-	void onlySuccessfulDetailOpensRecordDiscoveryAndReadNeverGrantsDistanceException() throws Exception {
+	void onlySuccessfulDetailOpensRecordDiscoveryAndReadNeverAddsMapPreview() throws Exception {
 		var target = note(stranger, NoteVisibility.PUBLIC, 100, "읽은쪽지");
-		open(target.getId(), "{}").andExpect(status().isForbidden());
+		var hidden = note(stranger, NoteVisibility.PRIVATE, 100, "남의비공개");
+		open(hidden.getId()).andExpect(status().isNotFound());
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM app.note_discoveries WHERE user_id = ?", Long.class,
 			me.getId())).isZero();
-		open(target.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isOk())
+		open(target.getId()).andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.isSaved").value(false))
 			.andExpect(jsonPath("$.data.isRead").value(true));
-		open(target.getId(), "{\"latitude\":36,\"longitude\":129}").andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.error.code").value("NOTE_LOCKED"));
 		map("ALL", false).andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.notes[0].isRead").value(true))
 			.andExpect(jsonPath("$.data.openableNotes.length()").value(0));

@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,7 +18,6 @@ import com.yeoginamgim.bookmark.dto.BookmarkedNotesResponse;
 import com.yeoginamgim.bookmark.service.DatabaseBookmarkService;
 import com.yeoginamgim.common.api.ApiResponse;
 import com.yeoginamgim.common.auth.CurrentUserProvider;
-import com.yeoginamgim.note.dto.NoteOpenRequest;
 import com.yeoginamgim.note.dto.NotePageRequest;
 
 import jakarta.validation.Valid;
@@ -37,9 +35,8 @@ public class BookmarkController {
 	}
 
 	@PostMapping("/notes/{noteId}/bookmarks")
-	public ResponseEntity<ApiResponse<BookmarkStateResponse>> save(@PathVariable UUID noteId,
-		@Valid @RequestBody(required = false) NoteOpenRequest request) {
-		var result = bookmarks.save(currentUser.requireUserId(), noteId, request == null ? null : request.location());
+	public ResponseEntity<ApiResponse<BookmarkStateResponse>> save(@PathVariable UUID noteId) {
+		var result = bookmarks.save(currentUser.requireUserId(), noteId);
 		return ResponseEntity.status(result.created() ? 201 : 200).cacheControl(CacheControl.noStore())
 			.body(ApiResponse.success(result.state()));
 	}

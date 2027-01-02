@@ -15,7 +15,6 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.yeoginamgim.bookmark.service.BookmarkQueryService;
@@ -32,8 +31,10 @@ class ArchiveIntegrationTests extends MemberMapTestSupport {
 		var mine = note(UUID.randomUUID(), me, NoteVisibility.PRIVATE, 350, "내기록", now);
 		var friendPublic = note(UUID.randomUUID(), friend, NoteVisibility.PUBLIC, 10, "친구공개", now);
 		var anonymous = note(UUID.randomUUID(), stranger, NoteVisibility.PUBLIC, 10, "익명공개", now);
-		save(friendPublic.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isCreated());
-		save(anonymous.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isCreated());
+		open(friendPublic.getId()).andExpect(status().isOk());
+		save(friendPublic.getId()).andExpect(status().isCreated());
+		open(anonymous.getId()).andExpect(status().isOk());
+		save(anonymous.getId()).andExpect(status().isCreated());
 		String date = day.toString();
 		mvc.perform(get("/api/v1/users/me/archive/calendar").header("Authorization", "Bearer " + token)
 			.param("month", YearMonth.from(day).toString())).andExpect(status().isOk())
@@ -74,7 +75,8 @@ class ArchiveIntegrationTests extends MemberMapTestSupport {
 		note(UUID.randomUUID(), me, NoteVisibility.PRIVATE, 0, "다음날",
 			Instant.parse("2026-11-01T15:00:00Z"));
 		var friendOnly = note(friend, NoteVisibility.FRIENDS, 10, "친구만");
-		save(friendOnly.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isCreated());
+		open(friendOnly.getId()).andExpect(status().isOk());
+		save(friendOnly.getId()).andExpect(status().isCreated());
 		assertThat(bookmarkQueries.countSavedNotes(me.getId())).isEqualTo(1);
 		mvc.perform(get("/api/v1/users/me/archive/calendar").header("Authorization", "Bearer " + token)
 			.param("month", "2026-11")).andExpect(status().isOk())
@@ -86,13 +88,13 @@ class ArchiveIntegrationTests extends MemberMapTestSupport {
 		mvc.perform(get("/api/v1/users/me/bookmarks").header("Authorization", "Bearer " + token))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.data.notes.length()").value(0));
 		map("SAVED", false).andExpect(status().isOk()).andExpect(jsonPath("$.data.notes.length()").value(0));
-		open(friendOnly.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isNotFound());
+		open(friendOnly.getId()).andExpect(status().isNotFound());
 	}
 
 	@Test
 	void bookmarkAndArchiveRejectOwnNoteInvalidFiltersAndMissingMemberToken() throws Exception {
 		var mine = note(me, NoteVisibility.PRIVATE, 0, "내쪽지");
-		save(mine.getId(), "{}").andExpect(status().isBadRequest());
+		save(mine.getId()).andExpect(status().isBadRequest());
 		mvc.perform(get("/api/v1/users/me/archive/notes").header("Authorization", "Bearer " + token)
 			.param("date", LocalDate.now(SEOUL).toString()).param("type", "ALL")
 			.param("savedCategory", "FRIEND")).andExpect(status().isBadRequest());
@@ -114,8 +116,10 @@ class ArchiveIntegrationTests extends MemberMapTestSupport {
 			NoteVisibility.PUBLIC, 10, "저장1", createdAt);
 		var saved2 = note(UUID.fromString("00000000-0000-0000-0000-000000000004"), stranger,
 			NoteVisibility.PUBLIC, 10, "저장2", createdAt);
-		save(saved1.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isCreated());
-		save(saved2.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isCreated());
+		open(saved1.getId()).andExpect(status().isOk());
+		save(saved1.getId()).andExpect(status().isCreated());
+		open(saved2.getId()).andExpect(status().isOk());
+		save(saved2.getId()).andExpect(status().isCreated());
 		var expected = ids(data(archive(date, "ALL", null).andExpect(status().isOk())).get("notes"));
 		var first = data(mvc.perform(get("/api/v1/users/me/archive/notes")
 			.header("Authorization", "Bearer " + token).param("date", date).param("size", "2"))
@@ -156,11 +160,6 @@ class ArchiveIntegrationTests extends MemberMapTestSupport {
 			.header("Authorization", "Bearer " + token)
 			.param("date", "2026-11-03").param("cursor", cursor))
 			.andExpect(status().isBadRequest());
-	}
-
-	private ResultActions save(UUID noteId, String body) throws Exception {
-		return mvc.perform(post("/api/v1/notes/{id}/bookmarks", noteId)
-			.header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body));
 	}
 
 	private ResultActions archive(String date, String type, String subfilter) throws Exception {

@@ -10,21 +10,14 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import com.yeoginamgim.auth.service.AuthException;
 import com.yeoginamgim.common.rate.RateLimitExceededException;
-import com.yeoginamgim.note.service.NoteLockedException;
+import com.yeoginamgim.note.service.NoteNotOpenedException;
 import com.yeoginamgim.note.service.NoteNotFoundException;
 import com.yeoginamgim.note.service.InvalidNoteRequestException;
 import com.yeoginamgim.friend.service.FriendException;
-import com.yeoginamgim.note.service.NoteLocationRequiredException;
 import com.yeoginamgim.note.service.MapDataUnavailableException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-	@ExceptionHandler(NoteLocationRequiredException.class)
-	public ResponseEntity<ApiErrorResponse> handleLocationRequired() {
-		return ResponseEntity.status(HttpStatus.FORBIDDEN)
-			.body(ApiErrorResponse.of("LOCATION_REQUIRED", "위치를 확인해야 열람할 수 있습니다."));
-	}
-
 	@ExceptionHandler(MapDataUnavailableException.class)
 	public ResponseEntity<ApiErrorResponse> handleMapUnavailable() {
 		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
@@ -53,10 +46,10 @@ public class GlobalExceptionHandler {
 		return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
 			.body(ApiErrorResponse.of("TOO_MANY_REQUESTS", "요청 횟수 제한을 초과했습니다."));
 	}
-	@ExceptionHandler(NoteLockedException.class)
-	public ResponseEntity<ApiErrorResponse> handleNoteLocked() {
+	@ExceptionHandler(NoteNotOpenedException.class)
+	public ResponseEntity<ApiErrorResponse> handleNoteNotOpened() {
 		return ResponseEntity.status(HttpStatus.FORBIDDEN)
-			.body(ApiErrorResponse.of("NOTE_LOCKED", "쪽지를 열람할 수 있는 거리 밖에 있습니다."));
+			.body(ApiErrorResponse.of("NOTE_NOT_OPENED", "쪽지를 먼저 열어야 저장할 수 있습니다."));
 	}
 
 	@ExceptionHandler(NoteNotFoundException.class)

@@ -15,7 +15,7 @@
 
 - 앱 API 경로의 접두사는 `/api/v1`이다. 회원 API는 `Authorization: Bearer <accessToken>`으로 인증한다. 세션·재발급 규칙은 [이메일 인증 API](EMAIL_AUTH_API.md)와 [토큰 세션 API](TOKEN_SESSION_API.md)를 따른다.
 - 성공 응답은 `success/data/meta`, 오류 응답은 `success/error/meta` 형식이다.
-- 타인의 **접근 가능한 미저장 쪽지**는 **150m 이하**에서 열람한다. 본인 쪽지와 현재 접근 가능한 저장 쪽지의 거리 예외, 지도 마커 노출·본문 열람의 구분을 유지한다. 150m 적용은 [PR #74](https://github.com/ApptiveDev/yeogi-namgim/pull/74)로 `main`에 병합됐다.
+- 타인의 **접근 가능한 미저장 쪽지**는 **150m 이하**에서 열람한다. 본인 쪽지와 현재 접근 가능한 저장 쪽지의 거리 예외, 지도 마커 노출·본문 열람의 구분을 유지한다. 150m 적용은 [PR #74](https://github.com/ApptiveDev/yeogi-namgim/pull/74)로 `main`에 병합됐다. 출시 버전에서는 거리 확인을 앱이 맡으며, 서버의 상세 열람·저장은 공개 범위와 친구 관계만 확인한다.
 - 기존 상세 열람 경로는 `POST /api/v1/notes/{noteId}/open`이다. 제공된 계획안의 다른 메서드·경로는 확정된 구현으로 취급하지 않는다.
 - 아래의 **계획** 항목은 요청·응답 및 권한 계약이 확정되기 전까지 앱에서 호출하지 않는다.
 
@@ -52,6 +52,7 @@
 - [ ] 상세 열람 작성자 표시(`MINE/FRIEND/ANONYMOUS`, 정책상 허용된 친구 닉네임) — 구현 완료, PR [#149](https://github.com/ApptiveDev/yeogi-namgim/pull/149) 병합 대기
 - [x] 회원 지도·상세의 공개 범위와 접근 상태 연결 — [#59](https://github.com/ApptiveDev/yeogi-namgim/issues/59)
 - [x] 회원 전용 요청과 타인 미저장 쪽지의 **150m 이하** 판정 — [#73](https://github.com/ApptiveDev/yeogi-namgim/issues/73), [PR #74](https://github.com/ApptiveDev/yeogi-namgim/pull/74)
+- [ ] 상세 열람·저장에서 현재 위치 입력과 서버 거리 확인 제거, 열어 본 쪽지만 저장 허용 — 구현 완료, 병합 대기. [열람](MEMBER_NOTE_API.md), [저장](BOOKMARK_API.md)
 - [ ] 위치 정확도·측정 시각 허용 기준 — **계획**, 기준 확정 후 입력·열람 검증에 적용
 
 ### 저장·발견·지도 상태

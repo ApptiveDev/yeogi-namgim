@@ -21,6 +21,6 @@ class FriendRemovalIntegrationTests extends MemberMapTestSupport {
 		map("FRIENDS", true).andExpect(status().isOk()).andExpect(jsonPath("$.data.notes.length()").value(0));
 		mvc.perform(get("/api/v1/friends/activities").header("Authorization", "Bearer " + token))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.data.activities.length()").value(0));
-		open(friendNote.getId(), "{\"latitude\":35,\"longitude\":129}").andExpect(status().isNotFound());
+		open(friendNote.getId()).andExpect(status().isNotFound());
 	}
 }
