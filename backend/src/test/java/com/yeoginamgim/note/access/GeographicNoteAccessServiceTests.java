@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.ObjectProvider;
 
+import com.yeoginamgim.block.repository.UserBlockRepository;
 import com.yeoginamgim.bookmark.service.BookmarkQueryService;
 import com.yeoginamgim.friend.service.FriendshipQueryService;
 import com.yeoginamgim.note.domain.NoteVisibility;
@@ -29,7 +30,8 @@ class GeographicNoteAccessServiceTests {
 	private final MemberNoteMapRepository notes = mock(MemberNoteMapRepository.class);
 	@SuppressWarnings("unchecked")
 	private final ObjectProvider<BookmarkQueryService> bookmarks = mock(ObjectProvider.class);
-	private final GeographicNoteAccessService service = new GeographicNoteAccessService(friends, bookmarks, notes);
+	private final UserBlockRepository blocks = mock(UserBlockRepository.class);
+	private final GeographicNoteAccessService service = new GeographicNoteAccessService(friends, bookmarks, notes, blocks);
 
 	@ParameterizedTest
 	@CsvSource({"149.999, OPENABLE", "150.0, OPENABLE", "150.001, LOCKED", "175.0, LOCKED", "200.0, LOCKED"})
@@ -67,6 +69,8 @@ class GeographicNoteAccessServiceTests {
 		when(friends.findFriendIds(any(), any())).thenReturn(Set.of(author));
 		assertThat(service.findVisibleIds(viewer, targets))
 			.containsExactlyInAnyOrder(mine.noteId(), open.noteId(), shared.noteId());
+		when(blocks.findBlockedEitherWay(any(), any())).thenReturn(Set.of(author));
+		assertThat(service.findVisibleIds(viewer, targets)).containsExactly(mine.noteId());
 	}
 
 	private NoteAccessTarget target(UUID owner, NoteVisibility visibility) {

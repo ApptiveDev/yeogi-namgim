@@ -138,7 +138,7 @@ enum NoteAccessStatus { OPENABLE, LOCKED, LOCATION_REQUIRED, HIDDEN }
 record NoteAccessResult(NoteAccessStatus status, Double distanceMeters) {}
 
 interface NoteAccessService {
-    // 상세 열람·저장: 공개 범위와 현재 친구 관계만 확인한다.
+    // 상세 열람·저장: 공개 범위, 현재 친구 관계, 차단 여부만 확인한다.
     Set<UUID> findVisibleIds(UUID userId, List<NoteAccessTarget> targets);
 
     // location은 위치가 없으면 null. targets는 회원 쪽지만 전달한다.
@@ -156,7 +156,7 @@ interface NoteAccessService {
 
 ## 6. 열람 판정과 응답 계약
 
-최신 기획 §1-2·§1-5·§2-2·§3에 따른 판정이다. 내 쪽지와 저장 쪽지는 거리 예외이며, 저장이 모든 공개 범위 제한까지 무조건 해제한다는 뜻은 아니다.
+최신 기획 §1-2·§1-5·§2-2·§3에 따른 판정이다. 어느 한쪽이라도 상대를 차단했으면 서로의 쪽지는 공개 범위와 관계없이 노출하지 않는다([신고·차단 API](REPORT_BLOCK_API.md)). 내 쪽지와 저장 쪽지는 거리 예외이며, 저장이 모든 공개 범위 제한까지 무조건 해제한다는 뜻은 아니다.
 
 | 조건 | 결과 | 본문·미리보기 |
 | --- | --- | --- |

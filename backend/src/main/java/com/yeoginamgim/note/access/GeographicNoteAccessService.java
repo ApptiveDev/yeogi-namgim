@@ -11,6 +11,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.yeoginamgim.block.repository.UserBlockRepository;
 import com.yeoginamgim.bookmark.service.BookmarkQueryService;
 import com.yeoginamgim.friend.service.FriendshipQueryService;
 import com.yeoginamgim.note.domain.NoteVisibility;
@@ -21,12 +22,14 @@ public class GeographicNoteAccessService implements NoteAccessService {
 	private final FriendshipQueryService friends;
 	private final ObjectProvider<BookmarkQueryService> bookmarks;
 	private final MemberNoteMapRepository notes;
+	private final UserBlockRepository blocks;
 
 	public GeographicNoteAccessService(FriendshipQueryService friends, ObjectProvider<BookmarkQueryService> bookmarks,
-		MemberNoteMapRepository notes) {
+		MemberNoteMapRepository notes, UserBlockRepository blocks) {
 		this.friends = friends;
 		this.bookmarks = bookmarks;
 		this.notes = notes;
+		this.blocks = blocks;
 	}
 
 	@Override
@@ -65,8 +68,9 @@ public class GeographicNoteAccessService implements NoteAccessService {
 		if (targets.isEmpty()) return List.of();
 		Set<UUID> authorIds = targets.stream().map(NoteAccessTarget::authorUserId).collect(Collectors.toSet());
 		Set<UUID> friendIds = friends.findFriendIds(userId, authorIds);
+		Set<UUID> blockedIds = blocks.findBlockedEitherWay(userId, authorIds);
 		return targets.stream().filter(target -> userId.equals(target.authorUserId())
-			|| target.visibility() == NoteVisibility.PUBLIC
-			|| (target.visibility() == NoteVisibility.FRIENDS && friendIds.contains(target.authorUserId()))).toList();
+			|| (!blockedIds.contains(target.authorUserId()) && (target.visibility() == NoteVisibility.PUBLIC
+			|| (target.visibility() == NoteVisibility.FRIENDS && friendIds.contains(target.authorUserId()))))).toList();
 	}
 }

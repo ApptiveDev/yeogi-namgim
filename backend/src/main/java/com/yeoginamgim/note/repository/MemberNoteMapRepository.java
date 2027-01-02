@@ -18,13 +18,6 @@ import com.yeoginamgim.note.dto.MemberMapClusterResponse.Cluster;
 
 @Repository
 public class MemberNoteMapRepository {
-	private static final String IS_FRIEND = """
-		EXISTS (SELECT 1 FROM app.friendships f
-		WHERE (f.user_low = :userId AND f.user_high = n.author_user_id)
-		   OR (f.user_high = :userId AND f.user_low = n.author_user_id))
-		""";
-	private static final String VISIBLE = "(n.author_user_id = :userId OR n.visibility = 'PUBLIC' OR (n.visibility = 'FRIENDS' AND "
-		+ IS_FRIEND + "))";
 	private final NamedParameterJdbcTemplate jdbc;
 
 	public MemberNoteMapRepository(JdbcTemplate jdbc) { this.jdbc = new NamedParameterJdbcTemplate(jdbc); }
@@ -99,7 +92,7 @@ public class MemberNoteMapRepository {
 		return switch (filter) {
 			case ALL -> "TRUE";
 			case PUBLIC -> "n.visibility = 'PUBLIC'";
-			case FRIENDS -> "n.visibility = 'FRIENDS' AND (n.author_user_id = :userId OR " + IS_FRIEND + ")";
+			case FRIENDS -> "n.visibility = 'FRIENDS' AND (n.author_user_id = :userId OR " + VisibleMemberNoteSql.CURRENT_FRIEND + ")";
 			case MINE -> "n.author_user_id = :userId";
 			case SAVED -> throw new IllegalArgumentException("Saved IDs must come from the bookmark source");
 		};
@@ -110,7 +103,7 @@ public class MemberNoteMapRepository {
 	}
 
 	private static String visibleInBounds() {
-		return "n.author_user_id IS NOT NULL AND " + VISIBLE + " AND " + """
+		return "n.author_user_id IS NOT NULL AND " + VisibleMemberNoteSql.VISIBLE + " AND " + """
 			n.location::public.geometry && public.ST_MakeEnvelope(:minLongitude, :minLatitude, :maxLongitude, :maxLatitude, 4326)
 			AND n.latitude BETWEEN :minLatitude AND :maxLatitude
 			AND n.longitude BETWEEN :minLongitude AND :maxLongitude

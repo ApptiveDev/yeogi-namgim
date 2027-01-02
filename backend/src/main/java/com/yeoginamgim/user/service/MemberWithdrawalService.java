@@ -40,6 +40,9 @@ public class MemberWithdrawalService {
             jdbc.update("INSERT INTO app.users (id, email, password_hash, nickname, created_at) VALUES (?, ?, ?, ?, ?)",
                 anonymousId, syntheticEmail, unusablePassword, "탈퇴한 사용자", Timestamp.from(now));
             jdbc.update("UPDATE app.notes SET author_user_id = ? WHERE author_user_id = ?", anonymousId, userId);
+            // 익명으로 남는 쪽지가 차단한 상대에게 다시 보이지 않게 차단 관계도 옮긴다.
+            jdbc.update("UPDATE app.user_blocks SET blocked_id = ?, blocked_nickname = NULL WHERE blocked_id = ?", anonymousId, userId);
+            jdbc.update("UPDATE app.user_blocks SET blocker_id = ? WHERE blocker_id = ?", anonymousId, userId);
         }
         jdbc.update("DELETE FROM app.email_verifications WHERE email = ?", emails.getFirst());
         jdbc.update("DELETE FROM app.users WHERE id = ?", userId);
