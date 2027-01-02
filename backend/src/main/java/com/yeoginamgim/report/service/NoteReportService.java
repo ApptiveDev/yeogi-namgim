@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.yeoginamgim.common.rate.FixedWindowRateLimiter;
 import com.yeoginamgim.note.access.SeenNoteFinder;
+import com.yeoginamgim.note.service.NoteNotFoundException;
 import com.yeoginamgim.report.dto.NoteReportRequest;
 import com.yeoginamgim.report.dto.NoteReportResponse;
 import com.yeoginamgim.report.repository.NoteReportRepository;
@@ -28,9 +29,12 @@ public class NoteReportService {
 	@Transactional
 	public Outcome report(UUID userId, UUID noteId, NoteReportRequest request) {
 		limiter.check("note-report", userId, 10);
-		notes.requireOthersNote(userId, noteId);
+		var note = notes.requireOthersNote(userId, noteId);
+		if (!notes.hasSeen(userId, note)) {
+			return new Outcome(reports.find(noteId, userId).orElseThrow(NoteNotFoundException::new), false);
+		}
 		boolean created = reports.insert(UUID.randomUUID(), noteId, userId, request, Instant.now());
-		return new Outcome(reports.get(noteId, userId), created);
+		return new Outcome(reports.find(noteId, userId).orElseThrow(), created);
 	}
 
 	public record Outcome(NoteReportResponse report, boolean created) {}

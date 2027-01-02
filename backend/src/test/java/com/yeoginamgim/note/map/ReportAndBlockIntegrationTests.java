@@ -62,6 +62,23 @@ class ReportAndBlockIntegrationTests extends MemberMapTestSupport {
 	}
 
 	@Test
+	void repeatedRequestsForUnopenedNoteReturnTheFirstResult() throws Exception {
+		var target = note(stranger, NoteVisibility.PUBLIC, 10, "안 열어본 쪽지");
+		var report = data(report(target.getId(), "{\"reason\":\"SPAM\"}").andExpect(status().isCreated()));
+		var block = data(block(token, target.getId()).andExpect(status().isCreated()));
+		// 차단으로 쪽지가 보이지 않고 연 기록도 없지만 같은 요청은 처음 결과를 돌려준다.
+		var blockAgain = data(block(token, target.getId()).andExpect(status().isOk()));
+		assertThat(blockAgain).isEqualTo(block);
+		var reportAgain = data(report(target.getId(), "{\"reason\":\"SPAM\"}").andExpect(status().isOk()));
+		assertThat(reportAgain).isEqualTo(report);
+
+		// 차단당한 쪽은 여전히 안 열어본 상대 쪽지의 존재를 알 수 없다.
+		var mine = note(me, NoteVisibility.PUBLIC, 10, "내쪽지");
+		String theirToken = sessions.open(stranger.getId()).accessToken();
+		block(theirToken, mine.getId()).andExpect(status().isNotFound());
+	}
+
+	@Test
 	void reportOutlivesReporterWithdrawal() throws Exception {
 		var target = note(stranger, NoteVisibility.PUBLIC, 10, "신고대상");
 		report(target.getId(), "{\"reason\":\"ABUSE\"}").andExpect(status().isCreated());

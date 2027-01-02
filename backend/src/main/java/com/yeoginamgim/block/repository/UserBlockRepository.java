@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -39,9 +40,9 @@ public class UserBlockRepository {
 			""", id, blockerId, blockedId, nickname, anonymousNumber, Timestamp.from(now)) == 1;
 	}
 
-	public Block get(UUID blockerId, UUID blockedId) {
-		return jdbc.queryForObject("SELECT * FROM app.user_blocks WHERE blocker_id = ? AND blocked_id = ?",
-			this::block, blockerId, blockedId);
+	public Optional<Block> find(UUID blockerId, UUID blockedId) {
+		return jdbc.query("SELECT * FROM app.user_blocks WHERE blocker_id = ? AND blocked_id = ?",
+			this::block, blockerId, blockedId).stream().findFirst();
 	}
 
 	public List<Block> find(UUID blockerId, int limit, int offset) {

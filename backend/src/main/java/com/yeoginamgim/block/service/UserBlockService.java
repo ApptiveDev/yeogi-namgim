@@ -15,6 +15,7 @@ import com.yeoginamgim.friend.repository.FriendshipRepository;
 import com.yeoginamgim.note.access.SeenNoteFinder;
 import com.yeoginamgim.note.domain.NoteVisibility;
 import com.yeoginamgim.note.dto.NotePageRequest;
+import com.yeoginamgim.note.service.NoteNotFoundException;
 import com.yeoginamgim.user.domain.Member;
 import com.yeoginamgim.user.repository.MemberRepository;
 
@@ -40,6 +41,10 @@ public class UserBlockService {
 		limiter.check("user-block", userId, 30);
 		var note = notes.requireOthersNote(userId, noteId);
 		UUID authorId = note.getAuthorUserId();
+		if (!notes.hasSeen(userId, note)) {
+			// 차단하면 열지 않은 쪽지는 보이지 않으므로, 다시 온 요청에는 기존 차단을 돌려준다.
+			return new Outcome(blocks.find(userId, authorId).orElseThrow(NoteNotFoundException::new), false);
+		}
 		// 친구 공개 쪽지는 열람할 때 이름이 보이지만 전체 공개 쪽지는 익명이다.
 		String nickname = note.getVisibility() == NoteVisibility.FRIENDS
 			? members.findById(authorId).map(Member::getNickname).orElse(null) : null;
@@ -47,7 +52,7 @@ public class UserBlockService {
 		boolean created = blocks.insert(UUID.randomUUID(), userId, authorId, nickname,
 			ThreadLocalRandom.current().nextInt(1000, 10000), Instant.now());
 		friendships.remove(userId, authorId);
-		return new Outcome(blocks.get(userId, authorId), created);
+		return new Outcome(blocks.find(userId, authorId).orElseThrow(), created);
 	}
 
 	@Transactional(readOnly = true)

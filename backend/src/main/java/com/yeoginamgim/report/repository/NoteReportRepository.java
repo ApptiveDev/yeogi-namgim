@@ -2,6 +2,7 @@ package com.yeoginamgim.report.repository;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,8 +24,9 @@ public class NoteReportRepository {
 			""", id, noteId, reporterId, request.reason().name(), request.description(), Timestamp.from(now)) == 1;
 	}
 
-	public NoteReportResponse get(UUID noteId, UUID reporterId) {
-		return jdbc.queryForObject("SELECT id, status FROM app.note_reports WHERE note_id = ? AND reporter_id = ?",
-			(rs, row) -> new NoteReportResponse(rs.getObject("id", UUID.class), rs.getString("status")), noteId, reporterId);
+	public Optional<NoteReportResponse> find(UUID noteId, UUID reporterId) {
+		return jdbc.query("SELECT id, status FROM app.note_reports WHERE note_id = ? AND reporter_id = ?",
+			(rs, row) -> new NoteReportResponse(rs.getObject("id", UUID.class), rs.getString("status")), noteId, reporterId)
+			.stream().findFirst();
 	}
 }
